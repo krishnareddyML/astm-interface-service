@@ -11,6 +11,7 @@ lis:
       resultsRoutingKey: results.instrument.astm
       qcRoutingKey: results.instrument.astm.qc
       queryRoutingKey: queries.instrument.astm
+      orderStatusRoutingKey: results.instrument.astm.status
       exchangeName: lis.inbound.x
 
     - name: SysmexXN
@@ -22,6 +23,7 @@ lis:
       resultsRoutingKey: results.instrument.astm
       qcRoutingKey: results.instrument.astm.qc
       queryRoutingKey: queries.instrument.astm
+      orderStatusRoutingKey: results.instrument.astm.status
       exchangeName: lis.inbound.x
 
   messaging:

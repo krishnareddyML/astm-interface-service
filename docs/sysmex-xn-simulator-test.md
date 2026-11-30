@@ -196,6 +196,79 @@ Repeat steps 2 to 4 with edited copies of the JSON:
 | `"specimenId": "QC-1"` | action code `Q` instead of `N` |
 | `"universalTestId": "WBC,RBC,PLT"` | `^^^^WBC\^^^^RBC\^^^^PLT` |
 
+### 6.2 End to end with the Core LIS
+
+Here nothing is published by hand: the Core LIS answers the inquiry and files the results.
+
+Before you start:
+
+- Core LIS (`infinity-lis-services`, branch `astm-config`) is running with `lis.astm.enabled: true`, against a
+  shard database that has the scripts `src/main/resources/db/astm/01` to `03` and the Sysmex rows in
+  `MST_INF_DestinationTestMapping` (instrument group 4).
+- One tube with a CBC is **received** in that database. The cases use `2000000144` (CBC with components
+  HGB, HCT, PLT in `infinity-lis-shard-1`); receive it in the LIS first, or replace the barcode in a copy of the
+  case file and pass the copy's path to the simulator.
+- Start the simulator with the end-to-end cases:
+
+  ```powershell
+  java -jar instrument-simulator\target\instrument-simulator-1.0.0.jar localhost 5000 sysmex-xn-e2e.json
+  ```
+
+| Step | Do | Expected |
+|---|---|---|
+| 1 | Menu **1** (inquiry for the tube), then at once menu **6** (Listen for Orders) | Simulator prints an order with the patient in `P` and `O|1|2^1^            2000000144^B||^^^^HGB\^^^^HCT\^^^^PLT|...|Q`. If you were slower than 15 s the order arrives on the retry (up to 5 minutes; keep listening) |
+| 2 | Enter to stop listening, then menu **2** (results) | Three values filed, test line `RESULTED`, order in the Awaiting verification queue |
+| 3 | Menu **3** (rerun, HGB 13.9) | HGB has version 2 as the current value; version 1 is kept |
+| 4 | Menu **4** (WBC not ordered, XYZ unknown) | Nothing filed; the message is a `WARNING` naming both codes |
+| 5 | Menu **5**, then **6** (unknown tube) | Order with no tests and report type `Y` |
+| 6 | Menu **1**, then **6** again | Report type `Y`: the tests are done, nothing is sent twice |
+
+Check after each step.
+
+ASTM database (`infinity-lis-astm-dev`):
+
+```sql
+SELECT TOP 5 Id, MessageId, MessageType, Status, ReceivedAt FROM AnalyzerInboundMessages ORDER BY Id DESC;
+SELECT TOP 5 Id, MessageId, Status, SentAt, LEFT(RawMessage, 120) AS Sent FROM AnalyzerOutboundOrders ORDER BY Id DESC;
+```
+
+The query row is `PUBLISHED`. The order row is `SUCCESS`, its `MessageId` is the query's `MessageId` plus `-o1`,
+and `RawMessage` holds the ASTM text.
+
+Core LIS shard:
+
+```sql
+-- message trace of the tube: query in, order out, results in
+SELECT InstrumentMessageId, Direction, MessageType, ProcessingStatus, ResultSummary, ErrorMessage, ReceivedDateTime
+FROM INTF_InstrumentMessageLog WHERE SpecimenBarcode = '2000000144' ORDER BY InstrumentMessageId;
+
+-- results
+SELECT r.TestResultId, tc.TestCode, r.ResultValue, r.Units, r.AbnormalFlag, r.ResultVersion, r.IsCurrent,
+       st.ListElementValue AS ResultStatus, r.InstrumentTestCode, r.ReceivedDateTime
+FROM LIS_TestResults r
+JOIN LIS_Specimens s ON s.SpecimenId = r.SpecimenId
+JOIN MST_INF_TestCatalog tc ON tc.TestCatalogID = r.TestCatalogID
+JOIN MST_INF_ListElements st ON st.ListElementID = r.LResultStatusId
+WHERE s.SpecimenBarcode = '2000000144' ORDER BY tc.TestCode, r.ResultVersion;
+```
+
+| After step | `INTF_InstrumentMessageLog` | `LIS_TestResults` |
+|---|---|---|
+| 1 | `INBOUND QUERY PROCESSED`; `OUTBOUND ORDER`, first `SENT`, then `DELIVERED` once the simulator acknowledged it | none |
+| 2 | `INBOUND RESULT PROCESSED`, summary `3 stored` | HGB, HCT, PLT: version 1, `IsCurrent 1`, `PRELIMINARY` |
+| 3 | `INBOUND RESULT PROCESSED` | HGB version 2 `IsCurrent 1`, version 1 `IsCurrent 0` |
+| 4 | `INBOUND RESULT WARNING`, summary lists `WBC=...` and `XYZ=UNMAPPED` | unchanged |
+| 5 | `INBOUND QUERY WARNING`, summary `UNKNOWN_SPECIMEN`; `OUTBOUND ORDER DELIVERED` | unchanged |
+
+The same data through the API (with the usual login token and the `tenantId` / `locationId` headers):
+`GET /infinitylisapi/shard/astm/results?tenantId=1&locationId=4&specimenBarcode=2000000144` and
+`GET /infinitylisapi/shard/astm/messages?tenantId=1&specimenBarcode=2000000144`.
+
+If the Core LIS does not answer: check that its log shows `handleQuery | ENTRY`; if not, the listeners are off
+(`lis.astm.enabled`) or the query queue is missing on the broker. A row with `ProcessingStatus = ERROR` has the
+reason in `ErrorMessage`; a message the Core LIS could not handle at all is in
+`lis.queries.instrument.inbound.dlq` or `lis.results.instrument.inbound.dlq`.
+
 ## 7. Failure and recovery
 
 | Test | How | Expected |
@@ -223,11 +296,12 @@ Repeat steps 2 to 4 with edited copies of the JSON:
 
 - [ ] Build passes on the stage machine (section 1).
 - [ ] Service connects as `astm-server` and consumes the ASTM order queue (section 3).
-- [ ] Patient results in the results queue, QC only in the QC queue.
+- [ ] Patient results and QC in the results queue; QC with key `results.instrument.astm.qc` and header `messageType=QC_RESULT`.
 - [ ] Full result published with every value in the 5.1 table correct.
 - [ ] QC typed `QC_RESULT`; accented name intact.
 - [ ] Order response matches the spec example byte for byte; row `SUCCESS`.
 - [ ] Offline order recovers after reconnect; second connection replaces the first.
+- [ ] End to end with the Core LIS (section 6.2): inquiry answered with the ordered tests, results in `LIS_TestResults`, order `DELIVERED`.
 - [ ] ORTHO VISION regression unchanged.
 - [ ] Test messages removed from the results and QC queues.
 

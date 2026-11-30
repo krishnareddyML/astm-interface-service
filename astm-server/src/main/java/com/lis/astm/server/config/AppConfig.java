@@ -44,6 +44,8 @@ public class AppConfig {
         private String qcRoutingKey;
         /** Routing key for host queries (messageType QUERY). Empty: use resultsRoutingKey. */
         private String queryRoutingKey;
+        /** Routing key for order delivery reports (messageType ORDER_STATUS). Empty: use resultsRoutingKey. */
+        private String orderStatusRoutingKey;
 
         /**
          * Routing key for a published message. QC never falls into the patient lane when a QC key
@@ -54,6 +56,7 @@ public class AppConfig {
             if (type.startsWith("RETRY_")) type = type.substring("RETRY_".length());
             if ("QC_RESULT".equals(type) && hasText(qcRoutingKey)) return qcRoutingKey;
             if ("QUERY".equals(type) && hasText(queryRoutingKey)) return queryRoutingKey;
+            if ("ORDER_STATUS".equals(type) && hasText(orderStatusRoutingKey)) return orderStatusRoutingKey;
             return resultsRoutingKey;
         }
 
@@ -76,6 +79,7 @@ public class AppConfig {
                     ", resultsRoutingKey='" + resultsRoutingKey + '\'' +
                     ", qcRoutingKey='" + qcRoutingKey + '\'' +
                     ", queryRoutingKey='" + queryRoutingKey + '\'' +
+                    ", orderStatusRoutingKey='" + orderStatusRoutingKey + '\'' +
                     '}';
         }
 

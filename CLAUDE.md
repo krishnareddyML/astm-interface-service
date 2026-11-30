@@ -72,12 +72,15 @@ and the `astm-server` broker user has no configure permission (publish `lis.inbo
 |---|---|---|
 | Patient results `RESULT` | `lis.inbound.x` / `results.instrument.astm` | `lis.results.instrument.inbound.q` (shared with HL7/Mirth: never purge) |
 | QC `QC_RESULT` | `lis.inbound.x` / `results.instrument.astm.qc` | same results queue; header `messageType=QC_RESULT` (QC must never reach patient filing) |
+| Order delivery report `ORDER_STATUS` | `lis.inbound.x` / `results.instrument.astm.status` | same results queue; body `{orderMessageId, status SUCCESS or FAILED, error}`; best effort |
 | Queries `QUERY` | `lis.inbound.x` / `queries.instrument.astm` | `lis.queries.instrument.inbound.q` |
 | Orders in | `lis.outbound.x` / `orders.instrument.astm.worklist` | `lis.orders.instrument.astm.outbound.q` (all ASTM analyzers share it; routed by JSON `instrumentName`) |
 
 Only two lanes come in: results (patient and QC) and queries. Every message carries AMQP `message-id`
 (the inbound row's `MessageId`) and headers `source=ASTM`, `contractVersion`, `instrumentName`, `messageType`.
-Routing per type: `InstrumentConfig.routingKeyFor` (ignores a `RETRY_` prefix). Results are marked
+Routing per type: `InstrumentConfig.routingKeyFor` (ignores a `RETRY_` prefix). An order is stored under the
+AMQP `message-id` the Core LIS gave it (a second delivery is ignored) and `ORDER_STATUS` names it by that id.
+The Core LIS side is `infinity-lis-services`, package `ai.imperium.infinitylis.astm` (architecture page, section 13). Results are marked
 PUBLISHED only after a broker confirm and no return. Invalid or unknown-instrument orders are rejected
 to the `.dlq`. Every queue is quorum with a delivery limit and DLQ.
 

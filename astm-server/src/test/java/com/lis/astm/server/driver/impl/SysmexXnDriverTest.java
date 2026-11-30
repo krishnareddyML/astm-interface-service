@@ -67,6 +67,39 @@ class SysmexXnDriverTest {
         assertEquals("E1394-97", m.getHeaderRecord().getVersionNumber());
     }
 
+    // ---------------------------------------------------------------- end-to-end simulator cases
+
+    /**
+     * instrument-simulator/src/main/resources/sysmex-xn-e2e.json drives the end-to-end run with the
+     * Core LIS. The Core LIS reads exactly these fields; if a case stops producing them the run fails
+     * for a reason that has nothing to do with the Core LIS.
+     */
+    @Test
+    void endToEndSimulatorCasesGiveTheFieldsTheCoreLisReads() throws Exception {
+        com.fasterxml.jackson.databind.JsonNode cases = new ObjectMapper().readTree(
+                new java.io.File("../instrument-simulator/src/main/resources/sysmex-xn-e2e.json"));
+        assertEquals(5, cases.size());
+
+        AstmMessage query = driver.parse(cases.get(0).path("messageContent").asText().replace("${timestamp}", "20261130101500"));
+        assertEquals("2000000144", query.getQueryRecords().get(0).getSampleId());
+        assertEquals("2", query.getQueryRecords().get(0).getRackNumber());
+        assertEquals("B", query.getQueryRecords().get(0).getSampleNumberAttribute());
+
+        AstmMessage result = driver.parse(cases.get(1).path("messageContent").asText().replace("${timestamp}", "20261130101500"));
+        assertEquals("2000000144", result.getOrderRecords().get(0).getSpecimenId());
+        assertEquals("N", result.getOrderRecords().get(0).getActionCode());
+        List<String> names = result.getResultRecords().stream().map(ResultRecord::getParameterName).collect(Collectors.toList());
+        assertEquals(java.util.Arrays.asList("HGB", "HCT", "PLT"), names);
+        ResultRecord hgb = result.getResultRecords().get(0);
+        assertEquals("14.2", hgb.getDataValue());
+        assertEquals("g/dL", hgb.getUnits());
+        assertEquals("CLINICAL", hgb.getResultCategory());
+
+        AstmMessage rerun = driver.parse(cases.get(2).path("messageContent").asText().replace("${timestamp}", "20261130101500"));
+        assertEquals("A", rerun.getOrderRecords().get(0).getActionCode());
+        assertEquals("13.9", rerun.getResultRecords().get(0).getDataValue());
+    }
+
     // ---------------------------------------------------------------- analysis results (5.3.1)
 
     @Test

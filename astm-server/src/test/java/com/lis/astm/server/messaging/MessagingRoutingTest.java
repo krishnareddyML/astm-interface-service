@@ -43,6 +43,7 @@ class MessagingRoutingTest {
         sysmex.setResultsRoutingKey("results.instrument.astm");
         sysmex.setQcRoutingKey("results.instrument.astm.qc");
         sysmex.setQueryRoutingKey("queries.instrument.astm");
+        sysmex.setOrderStatusRoutingKey("results.instrument.astm.status");
         sysmex.setOrderQueueName("lis.orders.instrument.astm.outbound.q");
 
         appConfig = new AppConfig();
@@ -135,12 +136,60 @@ class MessagingRoutingTest {
         assertThrows(AmqpRejectAndDontRequeueException.class, () -> listener.handleOrderMessage("{}"));
         assertThrows(AmqpRejectAndDontRequeueException.class,
                 () -> listener.handleOrderMessage("{\"instrumentName\":\"Cobas\"}"));
-        verify(orderService, never()).saveOrderMessage(anyString(), anyString());
+        verify(orderService, never()).saveOrderMessage(anyString(), anyString(), any());
 
         String valid = "{\"instrumentName\":\"SysmexXN\"}";
-        when(orderService.saveOrderMessage(valid, "SysmexXN")).thenReturn(OrderMessage.builder().id(1L).build());
+        when(orderService.saveOrderMessage(valid, "SysmexXN", null)).thenReturn(OrderMessage.builder().id(1L).build());
         listener.handleOrderMessage(valid); // instrument not connected: stored for the retry job
-        verify(orderService).saveOrderMessage(valid, "SysmexXN");
+        verify(orderService).saveOrderMessage(valid, "SysmexXN", null);
+    }
+
+    @Test
+    void orderIsStoredUnderTheLisMessageIdAndADuplicateDeliveryIsIgnored() {
+        OrderMessageService orderService = mock(OrderMessageService.class);
+        OrderQueueListener listener = new OrderQueueListener(orderService, mock(ASTMServer.class), new ObjectMapper(), appConfig);
+        String valid = "{\"instrumentName\":\"SysmexXN\"}";
+        when(orderService.saveOrderMessage(valid, "SysmexXN", "q-1-o1")).thenReturn(OrderMessage.builder().id(1L).build());
+
+        listener.handleOrderMessage(valid, "q-1-o1");
+        verify(orderService).saveOrderMessage(valid, "SysmexXN", "q-1-o1");
+
+        when(orderService.isAlreadyStored("q-1-o1")).thenReturn(true);
+        listener.handleOrderMessage(valid, "q-1-o1");
+        verify(orderService, times(1)).saveOrderMessage(anyString(), anyString(), any());
+    }
+
+    @Test
+    void orderOutcomeIsReportedToTheLisOnTheStatusKey() throws Exception {
+        assertEquals("results.instrument.astm.status", sysmex.routingKeyFor("ORDER_STATUS"));
+        ObjectMapper mapper = new ObjectMapper();
+        OrderStatusPublisher statusPublisher = new OrderStatusPublisher(rabbitTemplate, appConfig, mapper);
+        OrderMessage order = OrderMessage.builder().id(5L).messageId("q-1-o1").instrumentName("SysmexXN")
+                .messageContent("{\"instrumentName\":\"SysmexXN\",\"orderRecords\":[{\"specimenId\":\"2000000144\"}]}")
+                .build();
+
+        statusPublisher.publish(order, "FAILED", "Max retries reached. Last error: NAK");
+
+        org.mockito.ArgumentCaptor<String> body = org.mockito.ArgumentCaptor.forClass(String.class);
+        org.mockito.ArgumentCaptor<MessagePostProcessor> post = org.mockito.ArgumentCaptor.forClass(MessagePostProcessor.class);
+        verify(rabbitTemplate).convertAndSend(eq("lis.inbound.x"), eq("results.instrument.astm.status"), body.capture(),
+                post.capture());
+        com.fasterxml.jackson.databind.JsonNode json = mapper.readTree(body.getValue());
+        assertEquals("ORDER_STATUS", json.path("messageType").asText());
+        assertEquals("SysmexXN", json.path("instrumentName").asText());
+        assertEquals("2000000144", json.path("specimenId").asText());
+        assertEquals("q-1-o1", json.path("orderMessageId").asText());
+        assertEquals("FAILED", json.path("status").asText());
+        assertTrue(json.path("error").asText().contains("NAK"));
+        Message sent = post.getValue().postProcessMessage(new Message(new byte[0], new MessageProperties()));
+        assertEquals("q-1-o1:FAILED", sent.getMessageProperties().getMessageId());
+        assertEquals("ASTM", sent.getMessageProperties().getHeader("source"));
+        assertEquals("ORDER_STATUS", sent.getMessageProperties().getHeader("messageType"));
+
+        // reporting is best effort: a broker failure must not change the outcome of the order
+        doThrow(new AmqpException("broker down")).when(rabbitTemplate)
+                .convertAndSend(anyString(), anyString(), any(Object.class), any(MessagePostProcessor.class));
+        statusPublisher.publish(order, "SUCCESS", null);
     }
 
     private void brokerAnswers(boolean ack, ReturnedMessage returned) {

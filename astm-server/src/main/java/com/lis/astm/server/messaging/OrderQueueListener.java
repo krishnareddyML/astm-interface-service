@@ -33,7 +33,16 @@ public class OrderQueueListener {
 
     /** Called for messages published with a text/* content type (for example from the RabbitMQ web UI). */
     public void handleOrderMessage(String message) {
-        log.info("Received order message from queue: {}", message);
+        handleOrderMessage(message, null);
+    }
+
+    /**
+     * @param amqpMessageId the AMQP message-id of the order (the Core LIS sets one), or null. It is
+     *                      stored as the order's MessageId, so the same order delivered twice is
+     *                      sent to the analyzer once.
+     */
+    public void handleOrderMessage(String message, String amqpMessageId) {
+        log.info("Received order message from queue (message-id {}): {}", amqpMessageId, message);
 
         // A message that can never be processed is rejected without requeue, so the broker moves
         // it to the dead-letter queue instead of acknowledging (losing) it.
@@ -54,7 +63,12 @@ public class OrderQueueListener {
 
         // STEP 1: Save to database. If this fails the exception propagates, the message is
         // requeued and redelivered (the broker's delivery limit then dead-letters it).
-        OrderMessage savedMessage = orderMessageService.saveOrderMessage(message, instrumentName);
+        if (amqpMessageId != null && !amqpMessageId.trim().isEmpty()
+                && orderMessageService.isAlreadyStored(amqpMessageId)) {
+            log.warn("Order {} for '{}' was already received; duplicate delivery ignored.", amqpMessageId, instrumentName);
+            return;
+        }
+        OrderMessage savedMessage = orderMessageService.saveOrderMessage(message, instrumentName, amqpMessageId);
 
         try {
             // STEP 2: Attempt to queue the message for immediate processing.

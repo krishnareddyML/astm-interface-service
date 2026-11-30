@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lis.astm.model.AstmMessage;
 import com.lis.astm.server.core.ASTMServer;
 import com.lis.astm.server.core.InstrumentConnectionHandler;
+import com.lis.astm.server.messaging.OrderStatusPublisher;
 import com.lis.astm.server.model.OrderMessage;
 import com.lis.astm.server.repository.OrderMessageRepository;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +31,7 @@ public class OrderMessageService implements InstrumentConnectionHandler.OrderOut
     private final OrderMessageRepository repository;
     private final ASTMServer astmServer;
     private final ObjectMapper objectMapper;
+    private final OrderStatusPublisher orderStatusPublisher;
 
     @Value("${lis.messaging.retry.batch-size:20}")
     private int retryBatchSize;
@@ -45,8 +47,22 @@ public class OrderMessageService implements InstrumentConnectionHandler.OrderOut
      * This is the first step, ensuring the order is never lost.
      */
     public OrderMessage saveOrderMessage(String jsonMessage, String instrumentName) {
+        return saveOrderMessage(jsonMessage, instrumentName, null);
+    }
+
+    /** True when an order with this MessageId (the AMQP message-id of the LIS) is already stored. */
+    public boolean isAlreadyStored(String messageId) {
+        return repository.findByMessageId(messageId).isPresent();
+    }
+
+    /**
+     * @param amqpMessageId the AMQP message-id of the order, used as its MessageId; a UUID is
+     *                      generated when the publisher sent none
+     */
+    public OrderMessage saveOrderMessage(String jsonMessage, String instrumentName, String amqpMessageId) {
         try {
-            String messageId = UUID.randomUUID().toString();
+            String messageId = amqpMessageId != null && !amqpMessageId.trim().isEmpty()
+                    ? amqpMessageId.trim() : UUID.randomUUID().toString();
             LocalDateTime now = LocalDateTime.now();
             OrderMessage orderMessage = OrderMessage.builder()
                     .messageId(messageId)
@@ -100,6 +116,7 @@ public class OrderMessageService implements InstrumentConnectionHandler.OrderOut
         if (orderMessage.getRetryCount() >= orderMessage.getMaxRetryAttempts()) {
         orderMessage.markFailed("Max retries reached on last attempt.");
         repository.update(orderMessage);
+        orderStatusPublisher.publish(orderMessage, "FAILED", orderMessage.getErrorMessage());
         log.error("Order message {} has been marked as FAILED after {} attempts.",
                   orderMessage.getId(), orderMessage.getMaxRetryAttempts());
         return false; // Stop processing
@@ -183,6 +200,7 @@ public class OrderMessageService implements InstrumentConnectionHandler.OrderOut
             }
         }
         log.info("Order {} for instrument '{}' marked SUCCESS.", order.getMessageId(), order.getInstrumentName());
+        orderStatusPublisher.publish(order, "SUCCESS", null);
     }
 
     /**
@@ -199,6 +217,7 @@ public class OrderMessageService implements InstrumentConnectionHandler.OrderOut
         if (current.getRetryCount() + 1 >= current.getMaxRetryAttempts()) {
             current.markFailed("Max retries reached. Last error: " + reason);
             repository.update(current);
+            orderStatusPublisher.publish(current, "FAILED", current.getErrorMessage());
             log.error("Order {} for instrument '{}' marked FAILED after {} attempts: {}",
                     current.getMessageId(), current.getInstrumentName(), current.getMaxRetryAttempts(), reason);
             return;

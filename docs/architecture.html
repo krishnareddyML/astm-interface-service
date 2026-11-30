@@ -314,7 +314,7 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--line);
       <tr><td>astm-server</td><td>ASTM framing, record parsing and building, delivery retries</td><td>—</td></tr>
       <tr><td>RabbitMQ</td><td>Exchanges and queues (provisioned by <code>infinity-lis-rabbitmq-topology.ps1</code>)</td><td>AMQP 5672 as user <code>astm-server</code></td></tr>
       <tr><td>Core LIS</td><td>Patients, orders, results, QC decisions</td><td>RabbitMQ only (no API calls, no shared tables)</td></tr>
-      <tr><td>SQL Server</td><td>Its own database <code>infinity-lis-astm-<tr><td>SQL Server</td><td>Two service tables (section 12)</td>lt;env<tr><td>SQL Server</td><td>Two service tables (section 12)</td>gt;</code> with two tables (section 12), separate from the Core LIS databases</td><td>JDBC 1433, pool of 5 (local) connections</td></tr>
+      <tr><td>SQL Server</td><td>Its own database <code>infinity-lis-astm-&lt;env&gt;</code> with two tables (section 12), separate from the Core LIS databases</td><td>JDBC 1433, pool of 5 (local) connections</td></tr>
       <tr><td>Mirth Connect</td><td>HL7 analyzers and EHR feeds</td><td>Nothing direct; shares <code>lis.inbound.x</code> and the results queue</td></tr>
     </tbody>
   </table></div>
@@ -466,6 +466,7 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--line);
       <tr><td><code>RESULT</code></td><td>Message has results (patient)</td><td>Yes, results lane</td></tr>
       <tr><td><code>QC_RESULT</code></td><td>Sysmex QC sample (specimen ID <code>QC-...</code> or action code Q)</td><td>Yes, results queue with its own key <code>results.instrument.astm.qc</code></td></tr>
       <tr><td><code>QUERY</code></td><td>Message has Q records</td><td>Yes, query lane</td></tr>
+      <tr><td><code>ORDER_STATUS</code></td><td>An order from the LIS was delivered to the analyzer (<code>SUCCESS</code>) or given up (<code>FAILED</code>)</td><td>Yes, results queue with key <code>results.instrument.astm.status</code>; not stored as an inbound message</td></tr>
       <tr><td><code>KEEP_ALIVE</code></td><td>ORTHO header-plus-terminator heartbeat</td><td>No, not stored</td></tr>
       <tr><td><code>ORDER</code>, <code>UNKNOWN</code></td><td>No results and no queries</td><td>No, stored only</td></tr>
       <tr><td><code>RETRY_</code> + type</td><td>Republished after a failure</td><td>Yes, same lane as the original type</td></tr>
@@ -527,7 +528,7 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--line);
   <p class="sub">What the Sysmex does for every barcoded tube when query-to-host is on. ORTHO VISION follows the same path with its own records.</p>
   <figure class="figure">
     <div class="canvas">
-      <svg class="dg" viewBox="0 0 990 545" role="img" aria-label="Sequence: analyzer query is stored and published; core LIS answers with order JSON; service stores order, sends ASTM order, marks success.">
+      <svg class="dg" viewBox="0 0 990 581" role="img" aria-label="Sequence: analyzer query is stored and published; core LIS answers with order JSON; service stores order, sends ASTM order, marks success and reports the delivery to the core LIS.">
         <defs><marker id="s2-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0L10,5L0,10z"/></marker>
         <marker id="s2-aa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah acc" d="M0,0L10,5L0,10z"/></marker></defs>
         <rect class="box sysmex" x="0" y="8" width="140" height="40" rx="6"/><text x="70" y="33" text-anchor="middle" class="b">Analyzer</text>
@@ -535,8 +536,8 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--line);
         <rect class="box" x="430" y="8" width="140" height="40" rx="6"/><text x="500" y="33" text-anchor="middle" class="b">SQL Server</text>
         <rect class="box" x="620" y="8" width="140" height="40" rx="6"/><text x="690" y="33" text-anchor="middle" class="b">RabbitMQ</text>
         <rect class="box" x="820" y="8" width="140" height="40" rx="6"/><text x="890" y="33" text-anchor="middle" class="b">Core LIS</text>
-        <line class="life" x1="70" y1="48" x2="70" y2="476"/><line class="life" x1="300" y1="48" x2="300" y2="476"/>
-        <line class="life" x1="500" y1="48" x2="500" y2="476"/><line class="life" x1="690" y1="48" x2="690" y2="476"/><line class="life" x1="890" y1="48" x2="890" y2="476"/>
+        <line class="life" x1="70" y1="48" x2="70" y2="512"/><line class="life" x1="300" y1="48" x2="300" y2="512"/>
+        <line class="life" x1="500" y1="48" x2="500" y2="512"/><line class="life" x1="690" y1="48" x2="690" y2="512"/><line class="life" x1="890" y1="48" x2="890" y2="512"/>
 
         <line class="ln" x1="70" y1="86" x2="300" y2="86" marker-end="url(#s2-a)"/><text x="185" y="80" text-anchor="middle" class="m">ENQ · Q record · EOT</text>
         <line class="ln" x1="300" y1="122" x2="500" y2="122" marker-end="url(#s2-a)"/><text x="400" y="116" text-anchor="middle" class="m">INSERT · RECEIVED</text>
@@ -550,18 +551,20 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--line);
         <line class="ln" x1="300" y1="388" x2="70" y2="388" marker-end="url(#s2-a)"/><text x="185" y="382" text-anchor="middle" class="m">ENQ · H P C O C L · EOT</text>
         <line class="ln" x1="70" y1="424" x2="300" y2="424" marker-end="url(#s2-a)"/><text x="185" y="418" text-anchor="middle" class="m">ACK per frame</text>
         <line class="ln" x1="300" y1="460" x2="500" y2="460" marker-end="url(#s2-a)"/><text x="400" y="454" text-anchor="middle" class="m">UPDATE · SUCCESS</text>
-        <rect class="note" x="140" y="486" width="760" height="46" rx="5"/>
-        <text x="520" y="505" text-anchor="middle" class="m">The round trip must finish inside the IPU's query wait time, so the LIS must answer automatically.</text>
-        <text x="520" y="523" text-anchor="middle" class="m">Analyzer offline: the order stays PENDING and the retry job sends it after the analyzer reconnects.</text>
+        <line class="ln acc" x1="300" y1="496" x2="890" y2="496" marker-end="url(#s2-aa)"/><text x="595" y="490" text-anchor="middle" class="m">ORDER_STATUS SUCCESS (or FAILED after the retries) · key results.instrument.astm.status</text>
+        <rect class="note" x="140" y="522" width="760" height="46" rx="5"/>
+        <text x="520" y="541" text-anchor="middle" class="m">The round trip must finish inside the IPU's query wait time, so the LIS must answer automatically.</text>
+        <text x="520" y="559" text-anchor="middle" class="m">Analyzer offline: the order stays PENDING and the retry job sends it after the analyzer reconnects.</text>
       </svg>
     </div>
-    <figcaption>Orders are routed to the right analyzer by the JSON field <code>instrumentName</code>, which must equal a configured <code>lis.instruments[].name</code> exactly.</figcaption>
+    <figcaption>Orders are routed to the right analyzer by the JSON field <code>instrumentName</code>, which must equal a configured <code>lis.instruments[].name</code> exactly. The order is stored under the AMQP <code>message-id</code> the Core LIS gave it, and the delivery report names it by that id.</figcaption>
   </figure>
   <h3>What happens to a bad order message</h3>
   <div class="table-wrap"><table>
     <thead><tr><th>Order message</th><th>Result</th></tr></thead>
     <tbody>
       <tr><td>Not valid JSON, no <code>instrumentName</code>, or an unknown/disabled instrument</td><td>Rejected without requeue → <code>lis.orders.instrument.astm.outbound.dlq</code>; no database row</td></tr>
+      <tr><td>Valid, but its AMQP <code>message-id</code> is already stored (the broker delivered it twice)</td><td>Ignored and acknowledged; the analyzer gets the order once</td></tr>
       <tr><td>Valid, but SQL Server unavailable</td><td>Exception → requeued; after the queue's delivery limit (3 dev, 5 stage/prod) → DLQ</td></tr>
       <tr><td>Valid and stored, immediate send fails</td><td>Kept as <code>PENDING</code> and delivered by the retry job; the broker message is acknowledged</td></tr>
     </tbody>
@@ -616,6 +619,7 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--line);
       <tr><td>Patient results (<code>RESULT</code>)</td><td><code>lis.inbound.x</code></td><td><code>results.instrument.astm</code></td><td><code>lis.results.instrument.inbound.q</code></td></tr>
       <tr><td>QC results (<code>QC_RESULT</code>)</td><td><code>lis.inbound.x</code></td><td><code>results.instrument.astm.qc</code></td><td><code>lis.results.instrument.inbound.q</code> (same queue as patient results; the consumer separates QC by the <code>messageType</code> header)</td></tr>
       <tr><td>Queries (<code>QUERY</code>)</td><td><code>lis.inbound.x</code></td><td><code>queries.instrument.astm</code></td><td><code>lis.queries.instrument.inbound.q</code> (bound to <code>queries.instrument.#</code>; added to the topology script 2026-11-30)</td></tr>
+      <tr><td>Order delivery reports (<code>ORDER_STATUS</code>)</td><td><code>lis.inbound.x</code></td><td><code>results.instrument.astm.status</code></td><td><code>lis.results.instrument.inbound.q</code> (already matched by <code>results.instrument.#</code>; no new queue)</td></tr>
       <tr><td>Orders to analyzers</td><td><code>lis.outbound.x</code></td><td><code>orders.instrument.astm.worklist</code></td><td><code>lis.orders.instrument.astm.outbound.q</code></td></tr>
       <tr><td>Order cancels</td><td><code>lis.outbound.x</code></td><td><code>orders.instrument.astm.cancel</code></td><td>same order queue (no special handling yet)</td></tr>
     </tbody>
@@ -626,7 +630,7 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--line);
     <li><code>lis.results.instrument.inbound.q</code> is shared with Mirth (HL7 analyzers). Never purge it. ASTM messages carry the header <code>source=ASTM</code> so the Core LIS consumer can tell them apart.</li>
     <li><code>lis.qc.instrument.inbound.q</code> stays in the topology for HL7 QC (<code>qc.instrument.hl7</code>); astm-server no longer publishes to it.</li>
     <li>To add the query queue to a server that is already provisioned, run the script with <code>-SkipUsers</code>; without it the script resets the three users' passwords.</li>
-    <li>Routing per type is <code>AppConfig.InstrumentConfig.routingKeyFor()</code>; it ignores a <code>RETRY_</code> prefix and falls back to <code>resultsRoutingKey</code> when <code>qcRoutingKey</code> or <code>queryRoutingKey</code> is empty.</li>
+    <li>Routing per type is <code>AppConfig.InstrumentConfig.routingKeyFor()</code>; it ignores a <code>RETRY_</code> prefix and falls back to <code>resultsRoutingKey</code> when <code>qcRoutingKey</code>, <code>queryRoutingKey</code> or <code>orderStatusRoutingKey</code> is empty.</li>
   </ul>
 </section>
 
@@ -645,7 +649,7 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--line);
       <p class="mono" style="font-size:12.5px">Id, MessageId, InstrumentName, RawMessage, ParsedJsonMessage, MessageType, Status, ReceivedAt, ProcessedAt, PublishedAt, ErrorMessage, RemoteAddress</p>
       <p>Status: <code>RECEIVED</code>, <code>PROCESSED</code>, <code>PUBLISHED</code>, <code>PUBLISH_RETRY</code>, <code>ERROR</code></p></div>
     <div class="card"><h4><code>AnalyzerOutboundOrders</code></h4>
-      <p>Every order consumed from RabbitMQ, until it is delivered or given up. <code>MessageContent</code> is the order JSON from the Core LIS; <code>RawMessage</code> is the ASTM text the analyzer accepted and <code>SentAt</code> when (both added 2026-11-30, empty until sent).</p>
+      <p>Every order consumed from RabbitMQ, until it is delivered or given up. <code>MessageContent</code> is the order JSON from the Core LIS; <code>RawMessage</code> is the ASTM text the analyzer accepted and <code>SentAt</code> when (both added 2026-11-30, empty until sent). <code>MessageId</code> is the AMQP <code>message-id</code> of the order when the publisher set one (the Core LIS does), otherwise a UUID; a second delivery with the same id is ignored.</p>
       <p class="mono" style="font-size:12.5px">Id, MessageId, InstrumentName, MessageContent, Status, RetryCount, MaxRetryAttempts, CreatedAt, UpdatedAt, LastRetryAt, NextRetryAt, ErrorMessage, RawMessage, SentAt</p>
       <p>Status: <code>PENDING</code>, <code>PROCESSING</code>, <code>SUCCESS</code>, <code>FAILED</code></p></div>
   </div>
@@ -668,7 +672,7 @@ FROM AnalyzerOutboundOrders ORDER BY Id DESC;</code></pre>
       <tr><td>header <code>source</code></td><td><code>ASTM</code></td><td>Tell ASTM JSON from HL7 (Mirth) on the shared results queue</td></tr>
       <tr><td>header <code>contractVersion</code></td><td><code>1</code></td><td>Raised when the JSON changes incompatibly</td></tr>
       <tr><td>header <code>instrumentName</code></td><td><code>lis.instruments[].name</code></td><td>Find tenant, location and instrument</td></tr>
-      <tr><td>header <code>messageType</code></td><td><code>RESULT</code>, <code>QC_RESULT</code>, <code>QUERY</code>, or the same with a <code>RETRY_</code> prefix</td><td>Dispatch; strip <code>RETRY_</code></td></tr>
+      <tr><td>header <code>messageType</code></td><td><code>RESULT</code>, <code>QC_RESULT</code>, <code>QUERY</code> (or the same with a <code>RETRY_</code> prefix), <code>ORDER_STATUS</code></td><td>Dispatch; strip <code>RETRY_</code></td></tr>
     </tbody>
   </table></div>
   <p>Body is the serialized <code>AstmMessage</code> (astm-model). Property names are camelCase; dates are <code>yyyyMMddHHmmss</code> strings. Field-by-field details, including Sysmex result categories, are in <code>docs/sysmex-xn-integration.md</code>.</p>
@@ -686,6 +690,27 @@ FROM AnalyzerOutboundOrders ORDER BY Id DESC;</code></pre>
                         "ruleReferences": [ { "ruleNumber": "1", "ruleName": "WBC HIGH" }, ... ] } ],
   "terminatorRecord": { ... }
 }</code></pre>
+  <p>The delivery report is not an <code>AstmMessage</code>. Its <code>message-id</code> is <code>&lt;orderMessageId&gt;:&lt;status&gt;</code>. It is sent once, best effort: when the broker is down at that moment it is not resent, and the outcome stays readable in <code>AnalyzerOutboundOrders</code>.</p>
+  <pre><code>{ "messageType": "ORDER_STATUS", "instrumentName": "SysmexXN", "specimenId": "1234567890",
+  "orderMessageId": "&lt;AMQP message-id of the order&gt;", "status": "SUCCESS",   // or FAILED
+  "error": null }                                                         // last error when FAILED</code></pre>
+  <h3>What the Core LIS does with these messages</h3>
+  <p>Code: <code>infinity-lis-services</code>, package <code>ai.imperium.infinitylis.astm</code>; database scripts in its <code>src/main/resources/db/astm/</code>. The listeners run when <code>lis.astm.enabled=true</code>; <code>lis.astm.instruments</code> maps <code>instrumentName</code> to tenant, location and <code>MST_INF_Instruments.InstrumentCode</code> (<code>SysmexXN</code> → <code>CXN21</code>).</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Message</th><th>Core LIS action</th><th>Where it is kept</th></tr></thead>
+    <tbody>
+      <tr><td><code>QUERY</code></td><td><code>usp_ASTM_GetSpecimenOrderForInstrument</code>: tube barcode → ordered tests → components → analyzer codes (<code>MST_INF_DestinationTestMapping</code>, per instrument group). One order is always published per query record, with message-id <code>&lt;query id&gt;-o&lt;n&gt;</code>: the codes and <code>reportTypes Q</code>, or no codes and <code>Y</code> when the tube is unknown, not <code>RECEIVED</code>/<code>IN_LAB</code>, or has nothing for this analyzer</td><td><code>INTF_InstrumentMessageLog</code>: the query (INBOUND) and the order (OUTBOUND, <code>SENT</code>)</td></tr>
+      <tr><td><code>RESULT</code></td><td><code>CLINICAL</code> records only → <code>usp_ASTM_SaveInstrumentResult</code>: analyzer code → component, value stored as <code>PRELIMINARY</code> (a rerun is a new version; a verified value is never replaced), test line <code>RESULTED</code> when every component has a value, order status rolled up</td><td><code>LIS_TestResults</code>; log row <code>PROCESSED</code>, or <code>WARNING</code> listing what could not be filed</td></tr>
+      <tr><td><code>QC_RESULT</code></td><td>Never filed against a patient. Audit copy only until a QC module exists</td><td>Log row <code>QC_STORED</code></td></tr>
+      <tr><td><code>ORDER_STATUS</code></td><td>Marks the order it names</td><td>OUTBOUND log row <code>DELIVERED</code> or <code>DELIVERY_FAILED</code></td></tr>
+      <tr><td>HL7 result from Mirth (no <code>source=ASTM</code>)</td><td>Stored whole for a later handler and acknowledged</td><td><code>INTF_InboundMessageStaging</code>, <code>PENDING_HANDLER</code></td></tr>
+    </tbody>
+  </table></div>
+  <ul>
+    <li>A duplicate delivery (same <code>message-id</code>) of a message that was fully handled is skipped.</li>
+    <li>A technical failure is redelivered up to the queue's delivery limit and then dead-lettered; the log row is <code>ERROR</code> with the reason. An unknown <code>instrumentName</code> or unreadable JSON is dead-lettered at once.</li>
+    <li>Read API for the verification screen and for support: <code>GET /shard/astm/results?tenantId=&amp;locationId=&amp;specimenBarcode=</code> and <code>GET /shard/astm/messages?tenantId=&amp;specimenBarcode=</code>.</li>
+  </ul>
 </section>
 
 <!-- 14 -->
@@ -713,6 +738,7 @@ FROM AnalyzerOutboundOrders ORDER BY Id DESC;</code></pre>
       resultsRoutingKey: results.instrument.astm
       qcRoutingKey: results.instrument.astm.qc
       queryRoutingKey: queries.instrument.astm
+      orderStatusRoutingKey: results.instrument.astm.status
   messaging:
     enabled: true
     declare-topology: false</code></pre>
@@ -745,7 +771,7 @@ FROM AnalyzerOutboundOrders ORDER BY Id DESC;</code></pre>
 <!-- 16 -->
 <section id="boundary">
   <h2><span class="n">16</span>Could RabbitMQ be the only connection to the LIS?</h2>
-  <p>Today the service has exactly two outside dependencies: RabbitMQ (to the core LIS) and its own ASTM database (<code>infinity-lis-astm-RabbitMQ (to the core LIS) and its own SQL Server tables. There are no API calls, and the core LIS never reads these tables.lt;envRabbitMQ (to the core LIS) and its own SQL Server tables. There are no API calls, and the core LIS never reads these tables.gt;</code>, separate from the Core LIS databases since 2026-11-17). There are no API calls, and the core LIS never reads these tables. The question is whether the SQL Server connection can go too.</p>
+  <p>Today the service has exactly two outside dependencies: RabbitMQ (to the core LIS) and its own ASTM database (<code>infinity-lis-astm-&lt;env&gt;</code>, separate from the Core LIS databases since 2026-11-17). There are no API calls, and the core LIS never reads these tables. The question is whether the SQL Server connection can go too.</p>
   <h3>What the database does today</h3>
   <div class="table-wrap"><table>
     <thead><tr><th>Job</th><th>Why it matters</th><th>RabbitMQ-only replacement</th></tr></thead>
@@ -807,7 +833,9 @@ FROM AnalyzerOutboundOrders ORDER BY Id DESC;</code></pre>
       <tr><td>Simulator test, then the real Sysmex IPU</td><td><span class="tag warn">before go-live</span></td><td>Run <code>docs/sysmex-xn-simulator-test.md</code>; then one QC and one patient sample on the IPU</td></tr>
       <tr><td>Ward position in the Sysmex P record (spec table vs examples)</td><td><span class="tag warn">bench check</span></td><td>Driver reads field 25 or 24; confirm on the IPU</td></tr>
       <tr><td>Query lane <code>lis.queries.instrument.inbound.q</code> must exist on each broker</td><td><span class="tag warn">before use</span></td><td>In the topology script since 2026-11-30; run it with <code>-SkipUsers</code> on dev, stage and prod. Until then queries are returned as unroutable and wait in <code>PUBLISH_RETRY</code></td></tr>
-      <tr><td>No consumer yet for the results and query queues</td><td><span class="tag bad">blocks go-live</span></td><td>Core LIS team</td></tr>
+      <tr><td>Core LIS consumers for the results and query queues</td><td><span class="tag warn">test end to end</span></td><td>Built 2026-11-30 (section 13). Run the simulator case <code>sysmex-xn-e2e.json</code> on dev with a received CBC tube; on stage and prod set <code>lis.astm.enabled=true</code> after the topology script</td></tr>
+      <tr><td>QC results are kept as an audit copy only</td><td><span class="tag warn">LIS design</span></td><td>QC module in the Core LIS</td></tr>
+      <tr><td>Second Sysmex (<code>CXN22</code>)</td><td><span class="tag warn">before use</span></td><td>Needs its own <code>lis.instruments</code> entry and port here and its own <code>lis.astm.instruments</code> entry in the Core LIS</td></tr>
       <tr><td>Order cancel not handled specially</td><td><span class="tag warn">LIS design</span></td><td>LIS sends cancel as an order with action code <code>C</code></td></tr>
       <tr><td>Production cutover from the old <code>ortho-vision.*</code> queues</td><td><span class="tag warn">plan</span></td><td>Core LIS must consume the new queues when this version reaches prod</td></tr>
       <tr><td>No source-address check on analyzer ports</td><td><span class="tag warn">security</span></td><td>Firewall rule with <code>-RemoteAddress</code></td></tr>

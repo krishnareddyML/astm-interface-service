@@ -1,0 +1,27 @@
+[
+  {
+    "caseName": "E2E 1 Inquiry for tube 2000000144 (sampler mode): Core LIS must answer with HGB, HCT, PLT",
+    "caseKey": "QUERY",
+    "messageContent": "H|\\^&|||XN-21^00-01^11001^^^^12345678||||||||E1394-97\rQ|1|2^1^            2000000144^B||||${timestamp}||||||N\rL|1|N"
+  },
+  {
+    "caseName": "E2E 2 Results for tube 2000000144 (HGB, HCT, PLT): stored in LIS_TestResults, line RESULTED",
+    "caseKey": "RESULT",
+    "messageContent": "H|\\^&|||XN-21^00-01^11001^^^^12345678||||||||E1394-97\rP|1\rO|1||2^1^            2000000144^B|^^^^HGB\\^^^^HCT\\^^^^PLT||${timestamp}|||||N||||||||||||||F\rR|1|^^^^HGB^1|14.2|g/dL||N||||||${timestamp}\rR|2|^^^^HCT^1|42.1|%||N||||||${timestamp}\rR|3|^^^^PLT^1|250|10*3/uL||N||||||${timestamp}\rL|1|N"
+  },
+  {
+    "caseName": "E2E 3 Rerun of tube 2000000144 (HGB 13.9): new result version becomes current",
+    "caseKey": "RESULT",
+    "messageContent": "H|\\^&|||XN-21^00-01^11001^^^^12345678||||||||E1394-97\rP|1\rO|1||2^1^            2000000144^B|^^^^HGB||${timestamp}|||||A||||||||||||||F\rR|1|^^^^HGB^1|13.9|g/dL||N||||||${timestamp}\rL|1|N"
+  },
+  {
+    "caseName": "E2E 4 Result with a test that was not ordered (WBC) and an unknown code (XYZ): message WARNING",
+    "caseKey": "RESULT",
+    "messageContent": "H|\\^&|||XN-21^00-01^11001^^^^12345678||||||||E1394-97\rP|1\rO|1||2^1^            2000000144^B|^^^^WBC\\^^^^XYZ||${timestamp}|||||N||||||||||||||F\rR|1|^^^^WBC^1|7.81|10*3/uL||N||||||${timestamp}\rR|2|^^^^XYZ^1|1|||N||||||${timestamp}\rL|1|N"
+  },
+  {
+    "caseName": "E2E 5 Inquiry for an unknown tube 9999999999: Core LIS answers with an empty order (Y)",
+    "caseKey": "QUERY",
+    "messageContent": "H|\\^&|||XN-21^00-01^11001^^^^12345678||||||||E1394-97\rQ|1|2^2^            9999999999^B||||${timestamp}||||||N\rL|1|N"
+  }
+]

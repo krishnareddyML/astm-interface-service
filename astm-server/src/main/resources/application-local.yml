@@ -11,6 +11,7 @@ lis:
       resultsRoutingKey: results.instrument.astm
       qcRoutingKey: results.instrument.astm.qc
       queryRoutingKey: queries.instrument.astm
+      orderStatusRoutingKey: results.instrument.astm.status
       exchangeName: lis.inbound.x
 
     # Sysmex XN series hematology analyzer (ASTM E1381-02 / E1394-97 mode over TCP).
@@ -24,6 +25,7 @@ lis:
       resultsRoutingKey: results.instrument.astm
       qcRoutingKey: results.instrument.astm.qc
       queryRoutingKey: queries.instrument.astm
+      orderStatusRoutingKey: results.instrument.astm.status
       exchangeName: lis.inbound.x
 
   messaging:

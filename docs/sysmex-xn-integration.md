@@ -38,6 +38,7 @@ Instrument name used everywhere (config, JSON, queues): `SysmexXN`
 | `RESULT` | `results.instrument.astm` | `lis.results.instrument.inbound.q` |
 | `QC_RESULT` | `results.instrument.astm.qc` | `lis.results.instrument.inbound.q` (header `messageType=QC_RESULT`: never patient filing) |
 | `QUERY` | `queries.instrument.astm` | `lis.queries.instrument.inbound.q` |
+| `ORDER_STATUS` | `results.instrument.astm.status` | `lis.results.instrument.inbound.q` (delivery report for an order, section 3) |
 
 A republished message (after a broker outage) has the type prefixed with `RETRY_` (for example
 `RETRY_QC_RESULT`) and takes the same route.
@@ -177,6 +178,17 @@ C|1||Patient Comments
 O|1|2^1^            1234567890^B||^^^^WBC\^^^^RBC\...\^^^^IRF||20010807101000|||||N||||||||||||||Q
 L|1|N
 ```
+
+Set the AMQP `message-id` on the order. The service stores the order under it, ignores a second delivery
+with the same id, and reports the outcome with it as `messageType = ORDER_STATUS`:
+
+```json
+{ "messageType": "ORDER_STATUS", "instrumentName": "SysmexXN", "specimenId": "1234567890",
+  "orderMessageId": "<message-id of the order>", "status": "SUCCESS", "error": null }
+```
+
+`status` is `SUCCESS` when the IPU acknowledged every frame, `FAILED` when the retries are used up (`error`
+holds the last reason). The report is sent once; it is not resent if the broker is down at that moment.
 
 Rules:
 

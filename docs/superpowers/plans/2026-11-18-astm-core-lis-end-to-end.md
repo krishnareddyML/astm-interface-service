@@ -416,3 +416,21 @@ Done (uncommitted in both repos):
 - [ ] C1, C2, C4, C6, C7 (Java package `ai.imperium.infinitylis.astm`), A5, E1.
 
 Open before the Java work: which `MST_INF_Instruments` row is astm-server's `SysmexXN` (CXN21 or CXN22); Core LIS dev/local profiles use `infinity-lis-shard-1-test`, so the scripts must be run there (and the mapping rows must exist there).
+
+## Progress, 2026-11-30 (second session)
+
+Answers: `SysmexXN` is `CXN21`; A4 yes; the end-to-end run gets its own Core LIS profile (the `-test` databases stay for UI testing). You ran the topology script on dev, `astm-schema.sql` on `infinity-lis-astm-dev` and scripts 01 to 03 on `infinity-lis-shard-1`.
+
+- [x] T1, A1, A2, A3, C3, C5 committed (astm `2581eae`, Core LIS `b79467f`).
+- [x] A4: `ORDER_STATUS` on `results.instrument.astm.status` (`OrderStatusPublisher`); the order is stored under the AMQP `message-id` of the Core LIS and a duplicate delivery is ignored.
+- [x] C1, C2, C4, C6, C7: package `ai.imperium.infinitylis.astm`, 33 unit tests.
+- [x] A5: `instrument-simulator/src/main/resources/sysmex-xn-e2e.json`, runbook section 6.2.
+- [ ] E1: the end-to-end run itself. Needs a received CBC tube and a Core LIS profile pointing at the shard that has the scripts.
+
+Changes from the plan as written:
+
+- JSON is read with `JsonNode` and the order is built as an `ObjectNode`; there are no DTO copies of the astm-model classes.
+- `INTF_InstrumentMessageLog` replaces staging for ASTM messages. Only the HL7 pass-through on the shared results queue uses `INTF_InboundMessageStaging` (`PENDING_HANDLER`).
+- No listeners on the dead-letter queues: a dead letter stays in its `.dlq`, and the log row is already `ERROR` with the reason.
+- Results are filed in one procedure call per message (JSON array), not one call per result.
+- The listeners are behind `lis.astm.enabled` (true in local and dev, false in stage and prod until the query queue exists there).

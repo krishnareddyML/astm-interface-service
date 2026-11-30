@@ -10,13 +10,14 @@ import org.springframework.amqp.core.DirectExchange;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.listener.SimpleMessageListenerContainer;
-import org.springframework.amqp.rabbit.listener.adapter.MessageListenerAdapter;
+import org.springframework.amqp.core.MessageListener;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Configuration;
 
 import javax.annotation.PostConstruct;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -124,8 +125,11 @@ public class InstrumentQueueConfig {
             container.setConnectionFactory(connectionFactory);
             container.setQueueNames(queueName);
 
-            MessageListenerAdapter adapter = new MessageListenerAdapter(orderQueueListener, "handleOrderMessage");
-            container.setMessageListener(adapter);
+            // The AMQP message-id (set by the Core LIS) becomes the order's MessageId: a redelivered
+            // order is recognised, and the delivery report (ORDER_STATUS) names the order by it.
+            container.setMessageListener((MessageListener) message -> orderQueueListener.handleOrderMessage(
+                    new String(message.getBody(), StandardCharsets.UTF_8),
+                    message.getMessageProperties().getMessageId()));
 
             Map<String, Object> consumerArgs = new HashMap<>();
             consumerArgs.put("instrumentName", instrumentName);
