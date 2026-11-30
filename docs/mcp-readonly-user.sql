@@ -1,6 +1,7 @@
 -- Read-only SQL login for the Claude Code MCP server "infinity-lis-db" (.mcp.json, dbhub.toml).
 -- Server: 192.168.20.123 (local). Databases: infinity-lis-astm-dev, infinity-lis-master,
--- infinity-lis-shard-1. Change the password before running. Run as a sysadmin. Safe to re-run.
+-- infinity-lis-shard-1. Change the password before running
+-- and put the same value in the LIS_MCP_DB_PASSWORD environment variable (see dbhub.toml). Run as a sysadmin. Safe to re-run.
 
 USE [master];
 GO

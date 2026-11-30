@@ -92,10 +92,12 @@ to the `.dlq`. Every queue is quorum with a delivery limit and DLQ.
 ## Database access from Claude Code (MCP, read-only)
 
 `.mcp.json` registers the MCP server `infinity-lis-db` (DBHub through `npx`, Windows `cmd`). It reads
-`dbhub.toml` in the repo root: copy `dbhub.toml.example`, fill in the read-only login created by
-`docs/mcp-readonly-user.sql`. Three sources on the local server `192.168.20.123`: `astm` (`infinity-lis-astm-dev`), `lis_master`
-(`infinity-lis-master`) and `lis_shard1` (`infinity-lis-shard-1`); SELECT only, 200 rows per query.
-`dbhub.toml` is git-ignored; never commit it. Use local, dev or stage, not prod.
+`dbhub.toml` in the repo root, which holds no secrets: the password of the read-only login `lis_mcp_ro`
+(created by `docs/mcp-readonly-user.sql`) comes from the environment variable `LIS_MCP_DB_PASSWORD`,
+set as a Windows user variable or in a git-ignored `.env` file in the repo root. Three sources on the
+local server `192.168.20.123`: `astm` (`infinity-lis-astm-dev`), `lis_master` (`infinity-lis-master`)
+and `lis_shard1` (`infinity-lis-shard-1`); SELECT only, 200 rows per query. Never write the password
+into `dbhub.toml`. Use local, dev or stage, not prod.
 
 ## Documents
 

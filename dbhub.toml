@@ -1,9 +1,10 @@
 # Read-only database access for Claude Code (MCP server "infinity-lis-db", see .mcp.json).
 #
-# 1. Copy this file to dbhub.toml (git-ignored - never commit it).
-# 2. Create the read-only login with docs/mcp-readonly-user.sql.
-# 3. Fill in the password below (three places).
-# 4. Start Claude Code in this folder, approve the server, check it with /mcp.
+# No secrets in this file: the password comes from the environment variable LIS_MCP_DB_PASSWORD.
+# Set it one of two ways (never commit the value):
+#   - Windows user variable:  setx LIS_MCP_DB_PASSWORD "<password>"   then reopen the terminal
+#   - or a .env file in the repo root (git-ignored) with the line  LIS_MCP_DB_PASSWORD=<password>
+# The login is created by docs/mcp-readonly-user.sql. Start Claude Code here and check with /mcp.
 #
 # Local server 192.168.20.123. Rows Claude reads become part of the conversation: keep this off prod.
 
@@ -15,7 +16,7 @@ host = "192.168.20.123"
 port = 1433
 database = "infinity-lis-astm-dev"
 user = "lis_mcp_ro"
-password = "CHANGE_ME"
+password = "${LIS_MCP_DB_PASSWORD}"
 # "require" = encrypted, server certificate not verified (same as
 # trustServerCertificate=true in the JDBC URL). Use "disable" if the TLS handshake fails.
 sslmode = "require"
@@ -30,7 +31,7 @@ host = "192.168.20.123"
 port = 1433
 database = "infinity-lis-master"
 user = "lis_mcp_ro"
-password = "CHANGE_ME"
+password = "${LIS_MCP_DB_PASSWORD}"
 sslmode = "require"
 connection_timeout = 30
 query_timeout = 30
@@ -43,7 +44,7 @@ host = "192.168.20.123"
 port = 1433
 database = "infinity-lis-shard-1"
 user = "lis_mcp_ro"
-password = "CHANGE_ME"
+password = "${LIS_MCP_DB_PASSWORD}"
 sslmode = "require"
 connection_timeout = 30
 query_timeout = 30
