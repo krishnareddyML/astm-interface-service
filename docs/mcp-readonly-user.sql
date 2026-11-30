@@ -1,20 +1,46 @@
 -- Read-only SQL login for the Claude Code MCP server "infinity-lis-db" (.mcp.json, dbhub.toml).
--- Change the password and the database names before running. Run as a sysadmin.
+-- Server: 192.168.20.123 (local). Databases: infinity-lis-astm-dev, infinity-lis-master,
+-- infinity-lis-shard-1. Change the password before running. Run as a sysadmin. Safe to re-run.
 
 USE [master];
 GO
-CREATE LOGIN [lis_mcp_ro] WITH PASSWORD = N'CHANGE_ME_Strong#Password1', CHECK_POLICY = ON;
+IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'lis_mcp_ro')
+    CREATE LOGIN [lis_mcp_ro] WITH PASSWORD = N'CHANGE_ME_Strong#Password1',
+        CHECK_POLICY = ON, DEFAULT_DATABASE = [infinity-lis-astm-dev];
 GO
 
--- Run this block once per database listed in dbhub.toml.
-USE [infinity-lis-astm-stage];
+-- ---------- 1. infinity-lis-astm-dev ----------
+USE [infinity-lis-astm-dev];
 GO
-CREATE USER [lis_mcp_ro] FOR LOGIN [lis_mcp_ro];
-GO
+IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'lis_mcp_ro')
+    CREATE USER [lis_mcp_ro] FOR LOGIN [lis_mcp_ro];
 ALTER ROLE [db_datareader] ADD MEMBER [lis_mcp_ro];   -- SELECT on all tables and views
 GRANT VIEW DEFINITION TO [lis_mcp_ro];                -- read procedure/view/function source
-DENY INSERT, UPDATE, DELETE, EXECUTE TO [lis_mcp_ro]; -- no writes, no procedures
+DENY INSERT, UPDATE, DELETE, ALTER, EXECUTE TO [lis_mcp_ro]; -- no writes, no DDL, no procedures
+GO
+
+-- ---------- 2. infinity-lis-master ----------
+USE [infinity-lis-master];
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'lis_mcp_ro')
+    CREATE USER [lis_mcp_ro] FOR LOGIN [lis_mcp_ro];
+ALTER ROLE [db_datareader] ADD MEMBER [lis_mcp_ro];
+GRANT VIEW DEFINITION TO [lis_mcp_ro];
+DENY INSERT, UPDATE, DELETE, ALTER, EXECUTE TO [lis_mcp_ro];
+GO
+
+-- ---------- 3. infinity-lis-shard-1 ----------
+USE [infinity-lis-shard-1];
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'lis_mcp_ro')
+    CREATE USER [lis_mcp_ro] FOR LOGIN [lis_mcp_ro];
+ALTER ROLE [db_datareader] ADD MEMBER [lis_mcp_ro];
+GRANT VIEW DEFINITION TO [lis_mcp_ro];
+DENY INSERT, UPDATE, DELETE, ALTER, EXECUTE TO [lis_mcp_ro];
 GO
 
 -- Optional: keep patient-identifying tables out of reach, e.g.
 -- DENY SELECT ON OBJECT::dbo.<TableName> TO [lis_mcp_ro];
+
+-- Check: should list the three databases with db_datareader.
+-- EXECUTE AS LOGIN = 'lis_mcp_ro'; SELECT name FROM sys.databases WHERE HAS_DBACCESS(name) = 1; REVERT;

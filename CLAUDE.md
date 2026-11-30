@@ -93,8 +93,9 @@ to the `.dlq`. Every queue is quorum with a delivery limit and DLQ.
 
 `.mcp.json` registers the MCP server `infinity-lis-db` (DBHub through `npx`, Windows `cmd`). It reads
 `dbhub.toml` in the repo root: copy `dbhub.toml.example`, fill in the read-only login created by
-`docs/mcp-readonly-user.sql`. Two sources: `astm` (this service's database) and `lis_core` (Core LIS);
-SELECT only, 200 rows per query. `dbhub.toml` is git-ignored; never commit it. Use dev or stage, not prod.
+`docs/mcp-readonly-user.sql`. Three sources on the local server `192.168.20.123`: `astm` (`infinity-lis-astm-dev`), `lis_master`
+(`infinity-lis-master`) and `lis_shard1` (`infinity-lis-shard-1`); SELECT only, 200 rows per query.
+`dbhub.toml` is git-ignored; never commit it. Use local, dev or stage, not prod.
 
 ## Documents
 
