@@ -4,7 +4,7 @@
   This service owns its own database, separate from the Core LIS databases. Only astm-server
   reads or writes these tables; the Core LIS receives everything through RabbitMQ.
 
-  Database per environment (the profile default, override with DB_NAME):
+  Database per environment (the profile default, override with ASTM_DB_NAME):
     local / dev  infinity-lis-astm-dev
     staging      infinity-lis-astm-stage
     prod         infinity-lis-astm-prod
@@ -23,7 +23,8 @@
                              parse outcome and whether it was published to RabbitMQ.
                              Status: RECEIVED, PROCESSED, PUBLISHED, PUBLISH_RETRY, ERROR
     AnalyzerOutboundOrders   every order taken from RabbitMQ for an analyzer, until it is
-                             delivered or given up after the retries.
+                             delivered or given up after the retries: the order JSON and,
+                             once sent, the ASTM text the analyzer accepted.
                              Status: PENDING, PROCESSING, SUCCESS, FAILED
 
   Columns must match the repositories (ServerMessageRepository, OrderMessageRepository);
@@ -41,7 +42,7 @@ BEGIN
         MessageId         VARCHAR(255)  NOT NULL,   -- UUID assigned on receipt
         InstrumentName    VARCHAR(100)  NOT NULL,   -- lis.instruments[].name
         RawMessage        VARCHAR(MAX)  NOT NULL,   -- records as received, CR LF separated
-        ParsedJsonMessage VARCHAR(MAX)  NULL,       -- kept from the original table; not written by the code today
+        ParsedJsonMessage VARCHAR(MAX)  NULL,       -- the JSON published to RabbitMQ (audit copy)
         MessageType       VARCHAR(50)   NULL,       -- RESULT, QC_RESULT, QUERY, ...
         Status            VARCHAR(20)   NOT NULL CONSTRAINT DF_AnalyzerInboundMessages_Status DEFAULT ('RECEIVED'),
         ReceivedAt        DATETIME      NULL     CONSTRAINT DF_AnalyzerInboundMessages_ReceivedAt DEFAULT (GETDATE()),
@@ -80,6 +81,8 @@ BEGIN
         LastRetryAt      DATETIME      NULL,
         NextRetryAt      DATETIME      NULL,
         ErrorMessage     VARCHAR(MAX)  NULL,
+        RawMessage       VARCHAR(MAX)  NULL,       -- ASTM records as sent to the analyzer (built by the driver)
+        SentAt           DATETIME      NULL,       -- when the analyzer acknowledged the last frame
         CONSTRAINT PK_AnalyzerOutboundOrders PRIMARY KEY CLUSTERED (Id),
         CONSTRAINT UQ_AnalyzerOutboundOrders_MessageId UNIQUE NONCLUSTERED (MessageId),
         CONSTRAINT CK_AnalyzerOutboundOrders_Status
@@ -96,10 +99,18 @@ BEGIN
 END
 GO
 
+-- 2026-11-30: keep the ASTM text that was sent, next to the order JSON it was built from.
+-- For databases created before that date (the CREATE TABLE above already has the columns).
+IF COL_LENGTH(N'dbo.AnalyzerOutboundOrders', N'RawMessage') IS NULL
+    ALTER TABLE dbo.AnalyzerOutboundOrders ADD RawMessage VARCHAR(MAX) NULL;
+IF COL_LENGTH(N'dbo.AnalyzerOutboundOrders', N'SentAt') IS NULL
+    ALTER TABLE dbo.AnalyzerOutboundOrders ADD SentAt DATETIME NULL;
+GO
+
 /*
   OPTIONAL 1 - service login with rights on this database only (run as a sysadmin).
-  Choose the password at run time; never commit it. The service reads it from DB_PASSWORD
-  and the login name from DB_USERNAME.
+  Choose the password at run time; never commit it. The service reads it from ASTM_DB_PASSWORD
+  and the login name from ASTM_DB_USERNAME.
 
   USE [master];
   CREATE LOGIN [astm-server] WITH PASSWORD = N'<choose-a-strong-password>', CHECK_POLICY = ON;

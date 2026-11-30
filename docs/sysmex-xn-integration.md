@@ -36,11 +36,15 @@ Instrument name used everywhere (config, JSON, queues): `SysmexXN`
 | `messageType` | Routing key | Queue |
 |---|---|---|
 | `RESULT` | `results.instrument.astm` | `lis.results.instrument.inbound.q` |
-| `QC_RESULT` | `qc.instrument.astm` | `lis.qc.instrument.inbound.q` (never patient filing) |
-| `QUERY` | `results.instrument.astm.query` | `lis.results.instrument.inbound.q` (until a query lane exists) |
+| `QC_RESULT` | `results.instrument.astm.qc` | `lis.results.instrument.inbound.q` (header `messageType=QC_RESULT`: never patient filing) |
+| `QUERY` | `queries.instrument.astm` | `lis.queries.instrument.inbound.q` |
 
 A republished message (after a broker outage) has the type prefixed with `RETRY_` (for example
 `RETRY_QC_RESULT`) and takes the same route.
+
+AMQP properties on every message: `message-id` = the UUID of the stored inbound row (a resend keeps
+the same id, so the consumer can drop duplicates), `content-type: application/json`, headers
+`source=ASTM`, `contractVersion=1`, `instrumentName`, `messageType`, `resultCount`, `orderCount`.
 
 Every message the IPU sends is stored in `AnalyzerInboundMessages`, parsed, and published as JSON
 (`AstmMessage`; property names are camelCase, dates are `yyyyMMddHHmmss` strings) with headers `instrumentName`, `messageType`, `resultCount`, `orderCount`.

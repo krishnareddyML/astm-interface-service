@@ -45,7 +45,7 @@ class InstrumentConnectionHandlerTest {
         outcomes = mock(InstrumentConnectionHandler.OrderOutcomeListener.class);
         when(serverMessageService.determineMessageType(anyString())).thenCallRealMethod();
         when(serverMessageService.saveIncomingMessage(anyString(), anyString(), anyString(), anyString()))
-                .thenReturn(ServerMessage.builder().id(42L).build());
+                .thenReturn(ServerMessage.builder().id(42L).messageId("uuid-42").build());
 
         handler = new InstrumentConnectionHandler(instrument.hostSocket(), new OrthoVisionDriver(), "OrthoVision",
                 publisher, serverMessageService, objectMapper, outcomes);
@@ -70,7 +70,7 @@ class InstrumentConnectionHandlerTest {
                 "L||");
 
         ArgumentCaptor<AstmMessage> captor = ArgumentCaptor.forClass(AstmMessage.class);
-        verify(publisher, timeout(5000)).publishResult(eq(42L), captor.capture());
+        verify(publisher, timeout(5000)).publishResult(eq(42L), eq("uuid-42"), captor.capture());
         AstmMessage published = captor.getValue();
         assertEquals("RESULT", published.getMessageType());
         assertEquals("OrthoVision", published.getInstrumentName());
@@ -85,7 +85,7 @@ class InstrumentConnectionHandlerTest {
         // Give the handler a moment to process, then make sure nothing was persisted.
         Thread.sleep(500);
         verify(serverMessageService, never()).saveIncomingMessage(anyString(), anyString(), anyString(), anyString());
-        verify(publisher, never()).publishResult(anyLong(), any());
+        verify(publisher, never()).publishResult(anyLong(), any(), any());
     }
 
     @Test
@@ -100,6 +100,10 @@ class InstrumentConnectionHandlerTest {
         assertEquals("L|1|N", records.get(3));
         verify(outcomes, timeout(5000)).onSent(order);
         verify(outcomes, never()).onFailed(any(), anyString());
+        // what went down the line is kept with the order
+        assertTrue(order.getRawMessage().startsWith("H|\\^&"), order.getRawMessage());
+        assertTrue(order.getRawMessage().contains("O|1|SPEC1||^^^ABO|"));
+        assertNotNull(order.getSentAt());
     }
 
     @Test
@@ -131,7 +135,7 @@ class InstrumentConnectionHandlerTest {
         instrument.sendInstrumentMessage("H|\\^&|||OCD^VISION^5.14^J|||||||P|LIS2-A|20220902174004",
                 "Q|1|^SID107||||||||||O", "L||");
 
-        verify(publisher, timeout(5000)).publishResult(eq(42L), any());
+        verify(publisher, timeout(5000)).publishResult(eq(42L), eq("uuid-42"), any());
         // The order was neither reported sent nor failed: it is parked for the 20 s back-off.
         verify(outcomes, never()).onSent(any());
         verify(outcomes, never()).onFailed(any(), anyString());

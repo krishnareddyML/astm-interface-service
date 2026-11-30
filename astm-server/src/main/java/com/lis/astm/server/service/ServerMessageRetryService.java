@@ -69,7 +69,7 @@ public class ServerMessageRetryService {
                     ? completeMessage.getMessageType() : serverMessage.getMessageType();
             completeMessage.setMessageType("RETRY_" + originalType);
 
-            resultQueuePublisher.publishResult(serverMessage.getId(), completeMessage);
+            resultQueuePublisher.publishResult(serverMessage.getId(), serverMessage.getMessageId(), completeMessage);
             
             // Mark as successfully published in the database.
             serverMessageService.markAsPublished(serverMessage.getId());
@@ -87,7 +87,7 @@ public class ServerMessageRetryService {
     }
 
     /**
-     * The parsed JSON is not stored (the ParsedJsonMessage column exists but the repository never writes it), so
+     * ParsedJsonMessage is written as an audit copy but not read back by the repository, so
      * a message read back for retry is rebuilt by parsing its RawMessage again with the
      * instrument's driver. Parsing is deterministic, so the result equals the first attempt.
      */

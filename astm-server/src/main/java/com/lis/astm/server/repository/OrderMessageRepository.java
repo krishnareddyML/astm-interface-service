@@ -42,6 +42,9 @@ public class OrderMessageRepository {
             .nextRetryAt(rs.getTimestamp("NextRetryAt") != null ? 
                         rs.getTimestamp("NextRetryAt").toLocalDateTime() : null)
             .errorMessage(rs.getString("ErrorMessage"))
+            .rawMessage(rs.getString("RawMessage"))
+            .sentAt(rs.getTimestamp("SentAt") != null ?
+                        rs.getTimestamp("SentAt").toLocalDateTime() : null)
             .build();
     
     /**
@@ -98,6 +101,15 @@ public class OrderMessageRepository {
                 orderMessage.getId());
     }
     
+    /**
+     * Store the ASTM text the analyzer accepted and when. Separate from update() so the retry
+     * bookkeeping can never blank it.
+     */
+    public void saveSentMessage(Long id, String rawMessage, java.time.LocalDateTime sentAt) {
+        jdbcTemplate.update("UPDATE AnalyzerOutboundOrders SET RawMessage = ?, SentAt = ? WHERE Id = ?",
+                rawMessage, sentAt != null ? Timestamp.valueOf(sentAt) : null, id);
+    }
+
     /**
      * Find message by ID
      */

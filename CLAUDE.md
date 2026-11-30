@@ -63,17 +63,20 @@ plus `ASTM_DB_PASSWORD` (see README; `ASTM_DB_HOST`, `ASTM_DB_NAME`, `ASTM_DB_US
 ## RabbitMQ (standard Infinity LIS topology)
 
 The broker objects are provisioned by the platform script `infinity-lis-rabbitmq-topology.ps1`
-(not in this repo), never by this service: `lis.messaging.declare-topology=false` in every profile,
+(copy in `astm-server/src/main/resources/rabbitmq/`; on a provisioned server run it with `-SkipUsers`,
+otherwise it resets the users' passwords), never by this service: `lis.messaging.declare-topology=false` in every profile,
 and the `astm-server` broker user has no configure permission (publish `lis.inbound.x` only, consume
 `lis.orders.instrument.astm.outbound.q` only). Vhost `infinity-lis-<env>` (no leading slash).
 
 | Flow | Exchange / routing key | Queue |
 |---|---|---|
 | Patient results `RESULT` | `lis.inbound.x` / `results.instrument.astm` | `lis.results.instrument.inbound.q` (shared with HL7/Mirth: never purge) |
-| QC `QC_RESULT` | `lis.inbound.x` / `qc.instrument.astm` | `lis.qc.instrument.inbound.q` (QC must never reach patient filing) |
-| Queries `QUERY` | `lis.inbound.x` / `results.instrument.astm.query` | results queue until a query lane exists |
+| QC `QC_RESULT` | `lis.inbound.x` / `results.instrument.astm.qc` | same results queue; header `messageType=QC_RESULT` (QC must never reach patient filing) |
+| Queries `QUERY` | `lis.inbound.x` / `queries.instrument.astm` | `lis.queries.instrument.inbound.q` |
 | Orders in | `lis.outbound.x` / `orders.instrument.astm.worklist` | `lis.orders.instrument.astm.outbound.q` (all ASTM analyzers share it; routed by JSON `instrumentName`) |
 
+Only two lanes come in: results (patient and QC) and queries. Every message carries AMQP `message-id`
+(the inbound row's `MessageId`) and headers `source=ASTM`, `contractVersion`, `instrumentName`, `messageType`.
 Routing per type: `InstrumentConfig.routingKeyFor` (ignores a `RETRY_` prefix). Results are marked
 PUBLISHED only after a broker confirm and no return. Invalid or unknown-instrument orders are rejected
 to the `.dlq`. Every queue is quorum with a delivery limit and DLQ.

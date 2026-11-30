@@ -392,3 +392,27 @@ The verify action itself uses the existing department-verify flow (`usp_LIS_Open
 | 6 | E1 | together | everything above |
 
 Items 2 and 3 can start as soon as N4 and N8 are answered; the stored procedure work waits for the DDLs.
+
+---
+
+## Progress and decisions, 2026-11-30
+
+Answers to N1-N8 and what was found in the dev shard (`infinity-lis-shard-1`, read-only login):
+
+- **N1 translation:** `MST_INF_DestinationTestMapping` (`OrderedCode` for orders, `ReportedCode` for results). The Sysmex rows are per instrument group (`InstrumentGroupId = 4`, 31 codes), not per instrument: a row with `InstrumentId` wins over a group row.
+- **N2 results:** no result table existed (`vw_RBS_VerifiedResult` is a placeholder). Designed `LIS_TestResults` (versioned, `IsCurrent`).
+- **N3/N5:** tube must be `RECEIVED` or `IN_LAB`. Line status `RESULTED` (rank 70) already puts a line in the Awaiting verification queue (`ufn_LIS_OrderWorkLines`).
+- **N4:** tenant 1, location 4; instruments `CXN21` (id 9) and `CXN22` (id 10), group 4 `CAHEM`, workstations 18/43/44.
+- **N6 QC:** audit copy only (`INTF_InstrumentMessageLog`, status `QC_STORED`) until a QC engine exists.
+- **Staging:** `INTF_InboundMessageStaging.ExternalSystemID` is NOT NULL and analyzers are not external systems, so C2 uses the new `INTF_InstrumentMessageLog` (unique `MessageControlID + Direction` is the duplicate guard).
+- **Routing:** a line counts for an analyzer when its workstation routes to the instrument or its group (`MST_INF_WorkstationDestinationMapping`).
+
+Done (uncommitted in both repos):
+
+- [x] T1 topology script: query lane, `-SkipUsers` switch (both copies identical). Not run: needs the broker admin login.
+- [x] A1, A2, A3 in astm-server; `mvn -B verify` passes.
+- [x] C3, C5 SQL: `infinity-lis-services/src/main/resources/db/astm/01..03`. Not run (read-only login); parse-checked, read paths run read-only.
+- [ ] A4 (order status back to Core LIS): waiting for yes/no.
+- [ ] C1, C2, C4, C6, C7 (Java package `ai.imperium.infinitylis.astm`), A5, E1.
+
+Open before the Java work: which `MST_INF_Instruments` row is astm-server's `SysmexXN` (CXN21 or CXN22); Core LIS dev/local profiles use `infinity-lis-shard-1-test`, so the scripts must be run there (and the mapping rows must exist there).

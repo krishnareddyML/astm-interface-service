@@ -80,11 +80,13 @@ public class ServerMessageRepository {
      */
     public void update(ServerMessage serverMessage) {
         String sql = "UPDATE AnalyzerInboundMessages SET " +
-                "Status = ?, ProcessedAt = ?, PublishedAt = ?, ErrorMessage = ? " +
+                "Status = ?, ParsedJsonMessage = COALESCE(?, ParsedJsonMessage), " +
+                "ProcessedAt = ?, PublishedAt = ?, ErrorMessage = ? " +
                 "WHERE Id = ?";
         
         jdbcTemplate.update(sql,
                 serverMessage.getStatus().name(),
+                serverMessage.getParsedJsonMessage(),
                 serverMessage.getProcessedAt() != null ? 
                     Timestamp.valueOf(serverMessage.getProcessedAt()) : null,
                 serverMessage.getPublishedAt() != null ? 

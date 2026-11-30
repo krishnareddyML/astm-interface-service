@@ -41,8 +41,8 @@ class MessagingRoutingTest {
         sysmex.setEnabled(true);
         sysmex.setExchangeName("lis.inbound.x");
         sysmex.setResultsRoutingKey("results.instrument.astm");
-        sysmex.setQcRoutingKey("qc.instrument.astm");
-        sysmex.setQueryRoutingKey("results.instrument.astm.query");
+        sysmex.setQcRoutingKey("results.instrument.astm.qc");
+        sysmex.setQueryRoutingKey("queries.instrument.astm");
         sysmex.setOrderQueueName("lis.orders.instrument.astm.outbound.q");
 
         appConfig = new AppConfig();
@@ -61,9 +61,9 @@ class MessagingRoutingTest {
     void routingKeyDependsOnMessageType() {
         assertEquals("results.instrument.astm", sysmex.routingKeyFor("RESULT"));
         assertEquals("results.instrument.astm", sysmex.routingKeyFor("RETRY_RESULT"));
-        assertEquals("qc.instrument.astm", sysmex.routingKeyFor("QC_RESULT"));
-        assertEquals("qc.instrument.astm", sysmex.routingKeyFor("RETRY_QC_RESULT"));
-        assertEquals("results.instrument.astm.query", sysmex.routingKeyFor("QUERY"));
+        assertEquals("results.instrument.astm.qc", sysmex.routingKeyFor("QC_RESULT"));
+        assertEquals("results.instrument.astm.qc", sysmex.routingKeyFor("RETRY_QC_RESULT"));
+        assertEquals("queries.instrument.astm", sysmex.routingKeyFor("QUERY"));
         assertEquals("results.instrument.astm", sysmex.routingKeyFor(null));
 
         sysmex.setQcRoutingKey(null);
@@ -73,14 +73,33 @@ class MessagingRoutingTest {
     }
 
     @Test
-    void qcResultIsPublishedToQcLaneAndMarkedPublishedAfterAck() {
+    void qcResultIsPublishedWithItsOwnKeyAndMarkedPublishedAfterAck() {
         brokerAnswers(true, null);
 
         publisher.publishResult(7L, message("QC_RESULT"));
 
-        verify(rabbitTemplate).convertAndSend(eq("lis.inbound.x"), eq("qc.instrument.astm"), anyString(),
+        verify(rabbitTemplate).convertAndSend(eq("lis.inbound.x"), eq("results.instrument.astm.qc"), anyString(),
                 any(MessagePostProcessor.class), any(CorrelationData.class));
         verify(serverMessageService).markAsPublished(7L);
+    }
+
+    @Test
+    void publishedMessageCarriesIdAndSource() {
+        brokerAnswers(true, null);
+        org.mockito.ArgumentCaptor<MessagePostProcessor> processor = org.mockito.ArgumentCaptor.forClass(MessagePostProcessor.class);
+
+        publisher.publishResult(7L, "m-1", message("QUERY"));
+
+        verify(rabbitTemplate).convertAndSend(eq("lis.inbound.x"), eq("queries.instrument.astm"), anyString(),
+                processor.capture(), any(CorrelationData.class));
+        MessageProperties sent = processor.getValue()
+                .postProcessMessage(new Message(new byte[0], new MessageProperties())).getMessageProperties();
+        assertEquals("m-1", sent.getMessageId(), "a retry of the same row must carry the same id");
+        assertEquals("application/json", sent.getContentType());
+        assertEquals("ASTM", sent.getHeader("source"));
+        assertEquals(Integer.valueOf(1), sent.getHeader("contractVersion"));
+        assertEquals("SysmexXN", sent.getHeader("instrumentName"));
+        assertEquals("QUERY", sent.getHeader("messageType"));
     }
 
     @Test

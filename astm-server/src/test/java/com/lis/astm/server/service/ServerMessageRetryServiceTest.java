@@ -16,7 +16,7 @@ import static org.mockito.Mockito.*;
 
 /**
  * A message whose first publish failed is read back from AnalyzerInboundMessages without parsed JSON
- * (the repository does not write ParsedJsonMessage). The retry job must rebuild it from RawMessage, keep its QC type,
+ * (the repository does not read ParsedJsonMessage back). The retry job must rebuild it from RawMessage, keep its QC type,
  * and republish it, instead of marking it ERROR.
  */
 class ServerMessageRetryServiceTest {
@@ -48,7 +48,7 @@ class ServerMessageRetryServiceTest {
                 .retryFailedPublications();
 
         ArgumentCaptor<AstmMessage> sent = ArgumentCaptor.forClass(AstmMessage.class);
-        verify(publisher).publishResult(eq(42L), sent.capture());
+        verify(publisher).publishResult(eq(42L), eq("m-42"), sent.capture());
         assertEquals("RETRY_QC_RESULT", sent.getValue().getMessageType());
         assertEquals("SysmexXN", sent.getValue().getInstrumentName());
         assertEquals(1, sent.getValue().getResultRecords().size());

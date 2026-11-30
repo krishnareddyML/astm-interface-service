@@ -174,6 +174,14 @@ public class OrderMessageService implements InstrumentConnectionHandler.OrderOut
     @Override
     public void onSent(OrderMessage order) {
         markAsSuccess(order.getId());
+        if (order.getRawMessage() != null) {
+            try {
+                repository.saveSentMessage(order.getId(), order.getRawMessage(), order.getSentAt());
+            } catch (Exception e) {
+                // The analyzer has the order; a failed audit write must not turn it into a resend.
+                log.warn("Order {}: could not store the sent ASTM text: {}", order.getMessageId(), e.getMessage());
+            }
+        }
         log.info("Order {} for instrument '{}' marked SUCCESS.", order.getMessageId(), order.getInstrumentName());
     }
 

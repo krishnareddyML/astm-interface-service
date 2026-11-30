@@ -225,8 +225,8 @@ lis:
       orderQueueName: lis.orders.instrument.astm.outbound.q
       resultQueueName: lis.results.instrument.inbound.q
       resultsRoutingKey: results.instrument.astm
-      qcRoutingKey: qc.instrument.astm
-      queryRoutingKey: results.instrument.astm.query
+      qcRoutingKey: results.instrument.astm.qc
+      queryRoutingKey: queries.instrument.astm
       exchangeName: lis.inbound.x
     - name: SysmexXN
       port: 5000
@@ -235,8 +235,8 @@ lis:
       orderQueueName: lis.orders.instrument.astm.outbound.q
       resultQueueName: lis.results.instrument.inbound.q
       resultsRoutingKey: results.instrument.astm
-      qcRoutingKey: qc.instrument.astm
-      queryRoutingKey: results.instrument.astm.query
+      qcRoutingKey: results.instrument.astm.qc
+      queryRoutingKey: queries.instrument.astm
       exchangeName: lis.inbound.x
   messaging:
     enabled: true
@@ -326,8 +326,8 @@ lis:
       orderQueueName: lis.orders.instrument.astm.outbound.q
       resultQueueName: lis.results.instrument.inbound.q
       resultsRoutingKey: results.instrument.astm
-      qcRoutingKey: qc.instrument.astm
-      queryRoutingKey: results.instrument.astm.query
+      qcRoutingKey: results.instrument.astm.qc
+      queryRoutingKey: queries.instrument.astm
       exchangeName: lis.inbound.x
     - name: SysmexXN
       port: ${SYSMEX_XN_PORT:5000}
@@ -336,8 +336,8 @@ lis:
       orderQueueName: lis.orders.instrument.astm.outbound.q
       resultQueueName: lis.results.instrument.inbound.q
       resultsRoutingKey: results.instrument.astm
-      qcRoutingKey: qc.instrument.astm
-      queryRoutingKey: results.instrument.astm.query
+      qcRoutingKey: results.instrument.astm.qc
+      queryRoutingKey: queries.instrument.astm
       exchangeName: lis.inbound.x
   messaging:
     enabled: true

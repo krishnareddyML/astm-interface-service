@@ -57,7 +57,7 @@ Expected log lines:
 ```
 Setting up instrument queues (declare topology: false)...
 Started order listener on queue 'lis.orders.instrument.astm.outbound.q'
-Configured messaging for instrument 'OrthoVision': orders from lis.orders.instrument.astm.outbound.q; publish to exchange lis.inbound.x with keys results=results.instrument.astm, qc=qc.instrument.astm, query=results.instrument.astm.query
+Configured messaging for instrument 'OrthoVision': orders from lis.orders.instrument.astm.outbound.q; publish to exchange lis.inbound.x with keys results=results.instrument.astm, qc=results.instrument.astm.qc, query=queries.instrument.astm
 Configured messaging for instrument 'SysmexXN': ... (same)
 Listener started for 'OrthoVision' on port 9001 using driver ...OrthoVisionDriver
 Listener started for 'SysmexXN' on port 5000 using driver ...SysmexXnDriver
@@ -72,8 +72,8 @@ Where things go (standard topology):
 | From the analyzer | Exchange / routing key | Queue |
 |---|---|---|
 | Patient results (`RESULT`) | `lis.inbound.x` / `results.instrument.astm` | `lis.results.instrument.inbound.q` |
-| QC results (`QC_RESULT`) | `lis.inbound.x` / `qc.instrument.astm` | `lis.qc.instrument.inbound.q` |
-| Host queries (`QUERY`) | `lis.inbound.x` / `results.instrument.astm.query` | `lis.results.instrument.inbound.q` (no query lane yet) |
+| QC results (`QC_RESULT`) | `lis.inbound.x` / `results.instrument.astm.qc` | `lis.results.instrument.inbound.q` (same queue; header `messageType=QC_RESULT`) |
+| Host queries (`QUERY`) | `lis.inbound.x` / `queries.instrument.astm` | `lis.queries.instrument.inbound.q` (must exist: topology script with `-SkipUsers`) |
 | Orders to the analyzer | `lis.outbound.x` / `orders.instrument.astm.worklist` | `lis.orders.instrument.astm.outbound.q` |
 
 > Nothing consumes the results and QC queues on the dev broker yet, so test messages stay there
@@ -92,7 +92,7 @@ Expected: the simulator prints a menu of 9 test cases, then "Listen for Orders f
 ## 5. Results from the analyzer
 
 How to inspect a published message: RabbitMQ UI, **Queues > lis.results.instrument.inbound.q**
-(QC: `lis.qc.instrument.inbound.q`) **> Get messages**, Ack mode **Nack message requeue true**,
+(queries: `lis.queries.instrument.inbound.q`) **> Get messages**, Ack mode **Nack message requeue true**,
 Messages **1**, then **Get Message(s)**. The headers `instrumentName` and `messageType` and the
 routing key identify the message.
 
@@ -137,8 +137,8 @@ Queue message, check these values:
 | Menu | Case | Expected |
 |---|---|---|
 | 5 | Body fluid | `RESULT`; parameters `WBC-BF`, `RBC-BF`, `MN#`, `MN%`, `PMN#`, `PMN%`; empty `rackNumber` |
-| 6 | Real-time QC | in `lis.qc.instrument.inbound.q` (not the results queue); `messageType QC_RESULT`; `specimenId QC-12345678`; `actionCode Q`; values `resultCategory QC` |
-| 7 | Manual QC | in `lis.qc.instrument.inbound.q`; `QC_RESULT`; `specimenId 1` (QC file number) |
+| 6 | Real-time QC | in the results queue with routing key `results.instrument.astm.qc`; `messageType QC_RESULT`; `specimenId QC-12345678`; `actionCode Q`; values `resultCategory QC` |
+| 7 | Manual QC | results queue, key `results.instrument.astm.qc`; `QC_RESULT`; `specimenId 1` (QC file number) |
 | 8 | Slide result | `parameterName SMEAR`, `dataValue OK`, `resultCategory SLIDE` |
 | 9 | Accented name | no NAK in the simulator log; `patientName` `Müller^José` (accents intact) |
 
@@ -147,8 +147,8 @@ Queue message, check these values:
 This is the most important test: it is what the analyzer does for every barcoded tube.
 
 1. In the simulator choose **3** (sampler-mode inquiry).
-   Server log: `Parsed QUERY message from SysmexXN`. Queue message (results queue, routing key
-   `results.instrument.astm.query`):
+   Server log: `Parsed QUERY message from SysmexXN`. Queue message (query queue `lis.queries.instrument.inbound.q`,
+   routing key `queries.instrument.astm`):
    `queryRecords[0]`: `rackNumber 2`, `rackPosition 1`, `sampleId 1234567890`,
    `sampleNumberAttribute B`, `requestInformationStatusCodes N`.
 2. In the simulator choose **10** (Listen for Orders from Server). Do this **before** step 3: a real
@@ -215,7 +215,7 @@ Repeat steps 2 to 4 with edited copies of the JSON:
 2. Remove the test messages so they never reach the LIS. **Do not purge**
    `lis.results.instrument.inbound.q`: HL7 instrument results share it. If, as on the dev broker,
    it holds only your test messages, use **Get messages** with Ack mode **Reject requeue false**
-   for that count (dead-letters them to the `.dlq`, which expires them). `lis.qc.instrument.inbound.q`
+   for that count (dead-letters them to the `.dlq`, which expires them). `lis.queries.instrument.inbound.q`
    likewise.
 3. Optional: delete test rows (`WHERE InstrumentName = 'SysmexXN' AND ReceivedAt >= '<test start>'`).
 

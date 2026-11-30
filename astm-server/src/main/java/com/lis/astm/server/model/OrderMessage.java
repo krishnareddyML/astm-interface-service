@@ -29,6 +29,9 @@ public class OrderMessage {
     private LocalDateTime lastRetryAt;
     private LocalDateTime nextRetryAt;
     private String errorMessage;
+    /** ASTM records as sent to the analyzer (built by the driver); null until the analyzer accepted it. */
+    private String rawMessage;
+    private LocalDateTime sentAt;
     
     public enum Status {
         PENDING,    // Ready to be processed

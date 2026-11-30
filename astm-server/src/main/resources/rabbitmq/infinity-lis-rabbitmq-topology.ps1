@@ -14,6 +14,11 @@
 #       -MirthUser mirth-lis -MirthPass change-me `
 #       -AstmUser astm-server -AstmPass change-me
 #
+# Topology only (an existing server: add a queue or binding and leave the
+# users and their passwords exactly as they are):
+#   .\infinity-lis-rabbitmq-topology.ps1 -RabbitHost 192.168.20.254 `
+#       -RabbitUser <admin> -RabbitPass <admin-password> -Env dev -SkipUsers
+#
 # Prod example:
 #   .\infinity-lis-rabbitmq-topology.ps1 -RabbitHost mq01.crmc.local `
 #       -RabbitUser admin -RabbitPass $secret -Env prod -AppPass $appSecret
@@ -25,7 +30,7 @@
 #
 # Topology summary (identical to the bash version):
 #   Exchanges : lis.inbound.x (topic), lis.outbound.x (topic), lis.dlx (topic)
-#   Queues    : 7 work queues (quorum) + 7 paired DLQs (quorum)
+#   Queues    : 10 work queues (quorum) + 10 paired DLQs (quorum)
 #   Pattern   : delivery-limit -> dead-letter to lis.dlx with ORIGINAL
 #               routing key preserved -> paired .dlq
 # ============================================================================
@@ -45,7 +50,11 @@ param(
     [string]$MirthPass  = "change-me",
     [string]$AstmUser   = "astm-server",
     [string]$AstmPass   = "change-me",
-    [switch]$IncludePhase2
+    [switch]$IncludePhase2,
+    # Do not create users or (re)set their passwords and permissions. Use it on a
+    # server that is already provisioned: without it the three users get the
+    # passwords given here (default "change-me") and running clients lose access.
+    [switch]$SkipUsers
 )
 
 $ErrorActionPreference = "Stop"
@@ -142,6 +151,7 @@ Invoke-Rmq PUT "/permissions/$VHostEnc/$RabbitUser" @{
 }
 Write-Host "    vhost OK (provisioner permissions granted)"
 
+if (-not $SkipUsers) {
 Invoke-Rmq PUT "/users/$AppUser" @{ password = $AppPass; tags = "" }
 Invoke-Rmq PUT "/permissions/$VHostEnc/$AppUser" @{
     configure = '^$'          # app user cannot alter topology
@@ -170,6 +180,9 @@ Invoke-Rmq PUT "/permissions/$VHostEnc/$AstmUser" @{
     read      = '^lis\.orders\.instrument\.astm\.outbound\.q$'
 }
 Write-Host "    user $AstmUser OK (publish inbound.x; consume astm worklist)"
+} else {
+    Write-Host "    users skipped (-SkipUsers): passwords and permissions unchanged"
+}
 
 # ---------------------------------------------------------------------------
 # 2. Exchanges
@@ -196,7 +209,10 @@ $Queues = @(
     @{ Name = "lis.orders.instrument.astm.outbound.q";      Exchange = "lis.outbound.x"; Key = "orders.instrument.astm.#" },
     @{ Name = "lis.orders.sendout.outbound.q";           Exchange = "lis.outbound.x"; Key = "orders.sendout.#" },
     @{ Name = "lis.results.ehr.outbound.q";               Exchange = "lis.outbound.x"; Key = "results.ehr.#" },
-    @{ Name = "lis.qc.instrument.inbound.q";              Exchange = "lis.inbound.x";  Key = "qc.instrument.#" }
+    @{ Name = "lis.qc.instrument.inbound.q";              Exchange = "lis.inbound.x";  Key = "qc.instrument.#" },
+    # Analyzer host queries ("which tests for this tube?"). Own lane so a burst of
+    # results never delays the answer an analyzer is waiting for (Sysmex: 15 s).
+    @{ Name = "lis.queries.instrument.inbound.q";         Exchange = "lis.inbound.x";  Key = "queries.instrument.#" }
 )
 
 # Phase-2 lanes (billing charge capture, ELR public health) — provision only
@@ -274,11 +290,16 @@ Write-Host "==> Topology provisioning complete for $VHost" -ForegroundColor Gree
 #   orders.ehr.cancel             -> lis.orders.ehr.inbound.q   (ORM CA/DC)
 #   orders.ehr.client             -> lis.orders.ehr.inbound.q   (Wellsky/eCW OP)
 #   results.instrument.astm       -> lis.results.instrument.inbound.q  (patient)
+#   results.instrument.astm.qc    -> lis.results.instrument.inbound.q  (QC from ASTM
+#                                    analyzers; header messageType=QC_RESULT, the
+#                                    Core LIS consumer keeps it out of patient filing)
+#   queries.instrument.astm       -> lis.queries.instrument.inbound.q  (host query;
+#                                    Core LIS answers on orders.instrument.astm.worklist)
 #   results.instrument.hl7        -> lis.results.instrument.inbound.q  (patient)
 #   results.sendout.oru           -> lis.results.sendout.inbound.q
-#   qc.instrument.astm            -> lis.qc.instrument.inbound.q  (QC specimens ->
-#   qc.instrument.hl7             -> lis.qc.instrument.inbound.q   QC engine, NEVER
-#                                                                  patient filing)
+#   qc.instrument.hl7             -> lis.qc.instrument.inbound.q  (QC specimens ->
+#                                    QC engine, NEVER patient filing; the ASTM
+#                                    server no longer publishes here)
 #   NOTE: publisher (ASTM server / Mirth) decides patient-vs-QC at the
 #   routing-key level by inspecting the specimen/QC flag in the raw message.
 #

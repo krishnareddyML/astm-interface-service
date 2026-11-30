@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.core.MessagePostProcessor;
+import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Component;
@@ -28,6 +29,10 @@ import java.util.concurrent.TimeoutException;
 public class ResultQueuePublisher {
 
     private static final long CONFIRM_TIMEOUT_SECONDS = 10;
+    /** Header "source": tells the Core LIS consumer this JSON is an AstmMessage (Mirth/HL7 shares the queue). */
+    static final String SOURCE = "ASTM";
+    /** Header "contractVersion": raise when the JSON changes in a way the Core LIS must know about. */
+    static final int CONTRACT_VERSION = 1;
 
     private final RabbitTemplate rabbitTemplate;
     private final AppConfig appConfig;
@@ -40,6 +45,15 @@ public class ResultQueuePublisher {
      * @param astmMessage The message object to be published.
      */
     public void publishResult(Long messageId, AstmMessage astmMessage) {
+        publishResult(messageId, null, astmMessage);
+    }
+
+    /**
+     * @param messageId       row id in AnalyzerInboundMessages
+     * @param messageUuid     that row's MessageId; sent as the AMQP message-id. A retry of the same
+     *                        row sends the same id, so the Core LIS can drop a duplicate delivery.
+     */
+    public void publishResult(Long messageId, String messageUuid, AstmMessage astmMessage) {
         if (astmMessage == null) {
             log.warn("Cannot publish a null ASTM message.");
             return;
@@ -59,7 +73,8 @@ public class ResultQueuePublisher {
 
         try {
             String messageJson = objectMapper.writeValueAsString(astmMessage);
-            MessagePostProcessor postProcessor = createHeaderPostProcessor(astmMessage);
+            MessagePostProcessor postProcessor = createHeaderPostProcessor(astmMessage,
+                    messageUuid != null ? messageUuid : "astm-" + messageId);
 
             String exchangeName = instrumentConfig.getExchangeName();
             String routingKey = instrumentConfig.routingKeyFor(astmMessage.getMessageType());
@@ -120,8 +135,13 @@ public class ResultQueuePublisher {
     /**
      * Creates a MessagePostProcessor to add standard headers to the outgoing message.
      */
-    private MessagePostProcessor createHeaderPostProcessor(AstmMessage astmMessage) {
+    private MessagePostProcessor createHeaderPostProcessor(AstmMessage astmMessage, String amqpMessageId) {
         return message -> {
+            message.getMessageProperties().setMessageId(amqpMessageId);
+            message.getMessageProperties().setContentType(MessageProperties.CONTENT_TYPE_JSON);
+            message.getMessageProperties().setContentEncoding("UTF-8");
+            message.getMessageProperties().setHeader("source", SOURCE);
+            message.getMessageProperties().setHeader("contractVersion", CONTRACT_VERSION);
             message.getMessageProperties().setHeader("instrumentName", astmMessage.getInstrumentName());
             message.getMessageProperties().setHeader("messageType", astmMessage.getMessageType());
             message.getMessageProperties().setHeader("resultCount", astmMessage.getResultCount());

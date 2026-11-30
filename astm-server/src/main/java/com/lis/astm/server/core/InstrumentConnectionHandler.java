@@ -16,6 +16,7 @@ import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.concurrent.BlockingDeque;
 import java.util.concurrent.LinkedBlockingDeque;
 
@@ -56,6 +57,8 @@ public class InstrumentConnectionHandler implements Runnable {
     private volatile boolean running = true;
     private volatile Instant sendBlockedUntil = Instant.EPOCH;
     private volatile Instant lastActivity = Instant.now();
+    /** ASTM text of the order built last by sendOrder (only the session thread sends). */
+    private volatile String lastBuiltOrder;
 
     public InstrumentConnectionHandler(Socket socket, InstrumentDriver driver, String instrumentName,
                                        ResultQueuePublisher resultPublisher, ServerMessageService serverMessageService,
@@ -120,6 +123,9 @@ public class InstrumentConnectionHandler implements Runnable {
         lastActivity = Instant.now();
         switch (result) {
             case SENT:
+                // Keep what actually went down the line next to the order JSON it was built from.
+                orderMessage.setRawMessage(lastBuiltOrder);
+                orderMessage.setSentAt(LocalDateTime.now());
                 if (orderOutcomeListener != null) orderOutcomeListener.onSent(orderMessage);
                 break;
             case CONTENTION:
@@ -144,6 +150,7 @@ public class InstrumentConnectionHandler implements Runnable {
      */
     public SendResult sendOrder(AstmMessage message) throws Exception {
         String rawMessage = driver.build(message);
+        lastBuiltOrder = rawMessage;
         log.debug("[{}] Sending order:\n{}", instrumentName, ASTMProtocolStateMachine.toVisibleAscii(rawMessage));
         SendResult result = protocolStateMachine.sendMessage(rawMessage);
         if (result == SendResult.SENT) {
@@ -191,7 +198,7 @@ public class InstrumentConnectionHandler implements Runnable {
                 return;
             }
 
-            resultPublisher.publishResult(messageId, parsedMessage);
+            resultPublisher.publishResult(messageId, savedMessage != null ? savedMessage.getMessageId() : null, parsedMessage);
         } catch (SocketTimeoutException e) {
             // Idle poll elapsed: normal.
         } catch (IOException e) {
