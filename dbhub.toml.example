@@ -1,0 +1,59 @@
+# Read-only database access for Claude Code (MCP server "infinity-lis-db", see .mcp.json).
+#
+# 1. Copy this file to dbhub.toml (git-ignored - never commit it).
+# 2. Create the read-only login with docs/mcp-readonly-user.sql.
+# 3. Fill in host, database names, user and password below.
+# 4. Start Claude Code in this folder, approve the server, check it with /mcp.
+#
+# Point this at dev or stage. Rows Claude reads become part of the conversation.
+
+# ---------- DB 1: ASTM database (this service's own) ----------
+[[sources]]
+id = "astm"
+description = "ASTM interface database: AnalyzerInboundMessages, AnalyzerOutboundOrders (read-only)"
+type = "sqlserver"
+host = "10.200.0.43"
+port = 1433
+database = "infinity-lis-astm-stage"
+user = "lis_mcp_ro"
+password = "CHANGE_ME"
+# "require" = encrypted, server certificate not verified (same as
+# trustServerCertificate=true in the JDBC URL). Use "disable" if the TLS handshake fails.
+sslmode = "require"
+connection_timeout = 30
+query_timeout = 30
+
+# ---------- DB 2: Core LIS database ----------
+[[sources]]
+id = "lis_core"
+description = "Infinity Core LIS database (read-only)"
+type = "sqlserver"
+host = "10.200.0.43"
+port = 1433
+database = "CHANGE_ME_core_lis_database"
+user = "lis_mcp_ro"
+password = "CHANGE_ME"
+sslmode = "require"
+connection_timeout = 30
+query_timeout = 30
+
+# ---------- Tools: SELECT-only SQL (max 200 rows) and schema browsing, per database ----------
+[[tools]]
+name = "execute_sql"
+source = "astm"
+readonly = true
+max_rows = 200
+
+[[tools]]
+name = "search_objects"
+source = "astm"
+
+[[tools]]
+name = "execute_sql"
+source = "lis_core"
+readonly = true
+max_rows = 200
+
+[[tools]]
+name = "search_objects"
+source = "lis_core"

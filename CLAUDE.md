@@ -89,6 +89,13 @@ to the `.dlq`. Every queue is quorum with a delivery limit and DLQ.
 - Keep the shared model backward compatible: add optional fields, do not rename JSON properties
   (the LIS consumes them).
 
+## Database access from Claude Code (MCP, read-only)
+
+`.mcp.json` registers the MCP server `infinity-lis-db` (DBHub through `npx`, Windows `cmd`). It reads
+`dbhub.toml` in the repo root: copy `dbhub.toml.example`, fill in the read-only login created by
+`docs/mcp-readonly-user.sql`. Two sources: `astm` (this service's database) and `lis_core` (Core LIS);
+SELECT only, 200 rows per query. `dbhub.toml` is git-ignored; never commit it. Use dev or stage, not prod.
+
 ## Documents
 
 - `docs/architecture.html` - start here: the whole system on one page (see the rule above).

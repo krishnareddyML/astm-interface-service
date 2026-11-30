@@ -206,3 +206,6 @@ sonar-project.properties
 # Local development overrides
 application-local-override.yml
 application-local-override.properties
+
+# Claude Code MCP database config (holds the read-only login; copy from dbhub.toml.example)
+dbhub.toml

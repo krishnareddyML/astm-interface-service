@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "infinity-lis-db": {
+      "command": "cmd",
+      "args": [
+        "/c",
+        "npx",
+        "-y",
+        "@bytebase/dbhub@latest",
+        "--transport",
+        "stdio",
+        "--config=${CLAUDE_PROJECT_DIR:-.}/dbhub.toml"
+      ]
+    }
+  }
+}
