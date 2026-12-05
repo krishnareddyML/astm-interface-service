@@ -261,6 +261,8 @@ mvn spring-boot:run -Dspring-boot.run.profiles=local
 #    args: [host] [port] [test-cases]  where test-cases is a bundled resource or a file path
 java -jar instrument-simulator/target/instrument-simulator.jar localhost 9001 ortho-vision-test-cases.json
 java -jar instrument-simulator/target/instrument-simulator.jar localhost 5000 sysmex-xn-test-cases.json
+# Menu A runs any tube automatically: inquiry, wait for the order, results for the ordered tests.
+# The analytes it knows are in sysmex-xn-analytes.json; pass your own copy as a 4th argument.
 
 # 3. ASTM Parser GUI (message analysis)
 cd astm-parser-swing
@@ -346,9 +348,11 @@ lis:
   messaging:
     enabled: true
     declare-topology: false   # standard topology is provisioned by infinity-lis-rabbitmq-topology.ps1
+    order-time-zone: UTC      # order times from the Core LIS are UTC; converted to this server's clock
     retry:
       max-attempts: 10
       collision-delay-minutes: 30
+      query-answer-validity-seconds: 120   # an order answering an analyzer query (Q / Y) is given up after this
 
 server:
   port: ${SERVER_PORT:8080}

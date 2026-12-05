@@ -41,6 +41,15 @@ public class InstrumentConnectionHandler implements Runnable {
     public interface OrderOutcomeListener {
         void onSent(OrderMessage order);
         void onFailed(OrderMessage order, String reason);
+
+        /**
+         * Last check just before an order goes on the line; may adjust the message (order times).
+         * @return null to send it, or the reason why it must not be sent any more
+         */
+        default String beforeSend(OrderMessage order, AstmMessage message) { return null; }
+
+        /** The order was given up before sending (beforeSend gave a reason). It is not retried. */
+        default void onDropped(OrderMessage order, String reason) { onFailed(order, reason); }
     }
 
     private final Socket socket;
@@ -109,6 +118,13 @@ public class InstrumentConnectionHandler implements Runnable {
         SendResult result;
         try {
             AstmMessage astmMessage = objectMapper.readValue(orderMessage.getMessageContent(), AstmMessage.class);
+            // The order may have waited here (line busy, ENQ contention): ask again whether it still goes.
+            String dropReason = orderOutcomeListener == null ? null : orderOutcomeListener.beforeSend(orderMessage, astmMessage);
+            if (dropReason != null) {
+                log.warn("[{}] Order {} not sent: {}", instrumentName, orderMessage.getId(), dropReason);
+                orderOutcomeListener.onDropped(orderMessage, dropReason);
+                return;
+            }
             result = sendOrder(astmMessage);
         } catch (IOException e) {
             // Socket level failure: the connection is unusable. Requeue so the retry service picks it up.

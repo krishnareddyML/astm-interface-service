@@ -14,7 +14,9 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
+import javax.annotation.PostConstruct;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 
@@ -41,6 +43,28 @@ public class OrderMessageService implements InstrumentConnectionHandler.OrderOut
 
     @Value("${lis.messaging.retry.connection-delay-minutes:5}")
     private long connectionRetryDelayMinutes;
+
+    /** How long an order that answers an analyzer query may still be sent; 0 = no limit. */
+    @Value("${lis.messaging.retry.query-answer-validity-seconds:120}")
+    private long queryAnswerValiditySeconds;
+
+    /** Zone of the date-times in the order JSON of the LIS; empty = send them unchanged. */
+    @Value("${lis.messaging.order-time-zone:}")
+    private String orderTimeZone;
+
+    private OrderSendPolicy sendPolicy = new OrderSendPolicy(120, null, ZoneId.systemDefault());
+
+    @PostConstruct
+    void initSendPolicy() {
+        sendPolicy = new OrderSendPolicy(queryAnswerValiditySeconds, orderTimeZone, ZoneId.systemDefault());
+        log.info("Order send policy: query answers valid for {} s, order times from zone '{}' to {}",
+                queryAnswerValiditySeconds, orderTimeZone, ZoneId.systemDefault());
+    }
+
+    /** For tests. */
+    void setSendPolicy(OrderSendPolicy sendPolicy) {
+        this.sendPolicy = sendPolicy;
+    }
 
     /**
      * Saves a new order message from the queue to the database with a PENDING status.
@@ -122,6 +146,13 @@ public class OrderMessageService implements InstrumentConnectionHandler.OrderOut
         return false; // Stop processing
     }
 
+        AstmMessage content = readContent(orderMessage);
+        if (sendPolicy.isExpired(content, orderMessage.getCreatedAt(), LocalDateTime.now())) {
+            giveUp(orderMessage, sendPolicy.expiredReason());
+            return false;
+        }
+        long retryDelayMinutes = retryDelayMinutes(content);
+
         // Mark as PROCESSING to prevent other threads from picking it up.
         if (!repository.markAsProcessing(messageId)) {
             log.warn("Message {} is already being processed, skipping.", messageId);
@@ -133,14 +164,14 @@ public class OrderMessageService implements InstrumentConnectionHandler.OrderOut
         // If the instrument is not connected, schedule a retry.
         if (handler == null || !handler.isConnected()) {
             log.warn("Instrument '{}' is not connected. Scheduling retry for order {}.", orderMessage.getInstrumentName(), messageId);
-            scheduleRetry(orderMessage, connectionRetryDelayMinutes, "Instrument not connected");
+            scheduleRetry(orderMessage, retryDelayMinutes, "Instrument not connected");
             return false;
         }
         
         // If the instrument is busy (already sending/receiving), schedule a retry.
         if (handler.isBusy()) {
             log.warn("Instrument '{}' is busy. Scheduling retry for order {}.", orderMessage.getInstrumentName(), messageId);
-            scheduleRetry(orderMessage, connectionRetryDelayMinutes, "Instrument is busy");
+            scheduleRetry(orderMessage, retryDelayMinutes, "Instrument is busy");
             return false;
         }
 
@@ -158,7 +189,7 @@ public class OrderMessageService implements InstrumentConnectionHandler.OrderOut
            
         } catch (Exception e) {
             log.error("Failed to process order message {}: {}", messageId, e.getMessage(), e);
-            scheduleRetry(orderMessage, connectionRetryDelayMinutes, "Processing exception");
+            scheduleRetry(orderMessage, retryDelayMinutes, "Processing exception");
             return false;
         }
     }
@@ -222,7 +253,55 @@ public class OrderMessageService implements InstrumentConnectionHandler.OrderOut
                     current.getMessageId(), current.getInstrumentName(), current.getMaxRetryAttempts(), reason);
             return;
         }
-        scheduleRetry(current, connectionRetryDelayMinutes, reason);
+        AstmMessage content = readContent(current);
+        if (sendPolicy.isExpired(content, current.getCreatedAt(), LocalDateTime.now())) {
+            giveUp(current, sendPolicy.expiredReason() + ". Last error: " + reason);
+            return;
+        }
+        scheduleRetry(current, retryDelayMinutes(content), reason);
+    }
+
+    /** Converts the order times to the analyzer's clock and refuses a query answer that is too old. */
+    @Override
+    public String beforeSend(OrderMessage order, AstmMessage message) {
+        if (sendPolicy.isExpired(message, order.getCreatedAt(), LocalDateTime.now())) {
+            return sendPolicy.expiredReason();
+        }
+        sendPolicy.toAnalyzerTime(message);
+        return null;
+    }
+
+    /** The handler did not send the order because beforeSend refused it: final, no retry. */
+    @Override
+    public void onDropped(OrderMessage order, String reason) {
+        OrderMessage current = repository.findById(order.getId()).orElse(order);
+        if (current.getStatus() == OrderMessage.Status.SUCCESS) {
+            return;
+        }
+        giveUp(current, reason);
+    }
+
+    private void giveUp(OrderMessage order, String reason) {
+        order.markFailed(reason);
+        repository.update(order);
+        orderStatusPublisher.publish(order, "FAILED", reason);
+        log.warn("Order {} for instrument '{}' marked FAILED: {}", order.getMessageId(), order.getInstrumentName(), reason);
+    }
+
+    /**
+     * A query answer is tried again on the next pass of the retry job (it is only valid for a short
+     * time); any other order waits the normal delay.
+     */
+    private long retryDelayMinutes(AstmMessage content) {
+        return OrderSendPolicy.isQueryAnswer(content) ? 0 : connectionRetryDelayMinutes;
+    }
+
+    private AstmMessage readContent(OrderMessage order) {
+        try {
+            return objectMapper.readValue(order.getMessageContent(), AstmMessage.class);
+        } catch (Exception e) {
+            return null; // not readable: treated as an ordinary order; the handler reports the real error
+        }
     }
 
     /**

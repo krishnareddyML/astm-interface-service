@@ -51,6 +51,10 @@ plus `ASTM_DB_PASSWORD` (see README; `ASTM_DB_HOST`, `ASTM_DB_NAME`, `ASTM_DB_US
   a new connection replaces a stale one.
 - `server/core/InstrumentConnectionHandler` - per-session event loop: send one queued order, then
   poll the socket (500 ms read timeout). Reports order outcomes through `OrderOutcomeListener`.
+- `server/service/OrderSendPolicy` - checked just before an order is sent: an order answering a query
+  (report type `Q` / `Y`) is given up after `query-answer-validity-seconds` (120) instead of being
+  retried for minutes; order times from the Core LIS (UTC, `lis.messaging.order-time-zone`) are
+  converted to the server's clock.
 - `server/protocol/ASTMProtocolStateMachine` + `ChecksumUtils` - E1381 framing. Wire charset is
   ISO-8859-1. Sender timer 15 s, receiver timer 30 s, 20 s back-off after ENQ contention.
 - `server/driver/InstrumentDriver` - `parse(raw)` and `build(AstmMessage)`; one implementation per

@@ -107,6 +107,19 @@ class InstrumentConnectionHandlerTest {
     }
 
     @Test
+    void anOrderRefusedJustBeforeSendingIsDroppedNotSent() throws Exception {
+        OrderMessage order = orderMessage(8L);
+        when(outcomes.beforeSend(any(), any())).thenReturn("Query answer expired: not delivered within 120 s");
+
+        handler.queueOrderForSending(order);
+
+        verify(outcomes, timeout(5000)).onDropped(order, "Query answer expired: not delivered within 120 s");
+        verify(outcomes, never()).onSent(any());
+        verify(outcomes, never()).onFailed(any(), anyString());
+        assertNull(order.getRawMessage());
+    }
+
+    @Test
     void reportsFailureWhenInstrumentNaksEveryFrame() throws Exception {
         OrderMessage order = orderMessage(8L);
         handler.queueOrderForSending(order);

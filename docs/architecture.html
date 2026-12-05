@@ -208,7 +208,7 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--line);
   <div class="meta">
     <span>Standards: ASTM E1381-02 (link) · E1394-97 (records)</span>
     <span>Java 8 target · Spring Boot 2.7.18</span>
-    <span>Updated 2026-11-30 · branch claude/adoring-shannon-jmlq1n (PR #1)</span>
+    <span>Updated 2026-12-02 · branch astm-query-answer-expiry</span>
   </div>
 </header>
 
@@ -587,12 +587,25 @@ footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--line);
         <line class="ln" x1="180" y1="112" x2="380" y2="112" marker-end="url(#o-a)"/><text x="280" y="104" text-anchor="middle" class="m">analyzer connected and idle</text>
         <line class="ln" x1="550" y1="104" x2="760" y2="56" marker-end="url(#o-a)"/><text x="640" y="68" text-anchor="middle" class="m">every frame ACKed</text>
         <line class="ln" x1="550" y1="120" x2="760" y2="168" marker-end="url(#o-a)"/><text x="650" y="172" text-anchor="middle" class="m">attempts used up</text>
+        <text x="640" y="188" text-anchor="middle" class="m">or query answer expired</text>
         <path class="ln" d="M465,134 C465,205 105,205 105,140" marker-end="url(#o-a)"/>
         <text x="285" y="222" text-anchor="middle" class="m">not connected · busy · ENQ contention · send failed → RetryCount+1, NextRetryAt (job every 60 s)</text>
       </svg>
     </div>
-    <figcaption>Retry delays: 5 min when the analyzer is not connected, 2 min after contention. <code>max-attempts</code> 3 in local; then <code>FAILED</code> with <code>ErrorMessage</code>.</figcaption>
+    <figcaption>Retry delays: 5 min when the analyzer is not connected, 2 min after contention. <code>max-attempts</code> 3 in local; then <code>FAILED</code> with <code>ErrorMessage</code>. An order that answers a query is different: see below.</figcaption>
   </figure>
+  <h3>An order that answers a query expires</h3>
+  <p>An order whose report type is <code>Q</code> (tests to run) or <code>Y</code> (nothing to run) is the answer to a query of the analyzer. It describes the tube at the moment of the query and the analyzer waits for it only briefly, so it is not retried for minutes like a pushed worklist order (<code>OrderSendPolicy</code>, since 2026-12-02):</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Rule</th><th>Query answer (<code>Q</code> / <code>Y</code>)</th><th>Any other order</th></tr></thead>
+    <tbody>
+      <tr><td>Retry after a failed attempt</td><td>On the next pass of the retry job (every 60 s)</td><td>After <code>connection-delay-minutes</code> (5)</td></tr>
+      <tr><td>Given up</td><td>When older than <code>lis.messaging.retry.query-answer-validity-seconds</code> (120, counted from <code>CreatedAt</code>; 0 switches the rule off), or when the attempts are used up</td><td>When the attempts are used up</td></tr>
+      <tr><td>Where the age is checked</td><td colspan="2">Before the retry job queues the order, after a failed attempt, and once more just before the first frame goes on the line (the order may have waited behind ENQ contention)</td></tr>
+      <tr><td>Result</td><td><code>FAILED</code>, <code>ErrorMessage</code> <code>Query answer expired: not delivered within 120 s</code>, and <code>ORDER_STATUS FAILED</code> to the Core LIS</td><td><code>FAILED</code>, <code>Max retries reached...</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>Why: on 2026-12-02 an empty answer to a query for a tube that was not yet received was retried for 11 minutes. It could have reached the analyzer after the real order, and its ENQ collided with a result the analyzer was sending.</p>
   <h3>Messages from analyzers (<code>AnalyzerInboundMessages.Status</code>)</h3>
   <div class="flow">
     <span class="st">RECEIVED</span><span class="arr">→</span><span class="st">PROCESSED</span><span class="arr">→</span><span class="st ok">PUBLISHED</span>
@@ -663,6 +676,7 @@ FROM AnalyzerOutboundOrders ORDER BY Id DESC;</code></pre>
 <!-- 13 -->
 <section id="json">
   <h2><span class="n">13</span>JSON contract with the core LIS</h2>
+  <p><strong>Order times are UTC.</strong> The Core LIS sends the date-times of an order (<code>requestedDateTime</code>, <code>specimenCollectionDateTime</code>) in UTC, without an offset. astm-server converts them to its own clock, which is the analyzer's, before the driver builds the ASTM text: <code>lis.messaging.order-time-zone: UTC</code> in every profile (leave it empty to send the times unchanged). Times in messages from the analyzer are passed on as the analyzer wrote them (local time).</p>
   <p>Every message published by astm-server carries these AMQP properties (since 2026-11-30):</p>
   <div class="table-wrap"><table>
     <thead><tr><th>Property</th><th>Value</th><th>Use in the Core LIS</th></tr></thead>
@@ -741,7 +755,12 @@ FROM AnalyzerOutboundOrders ORDER BY Id DESC;</code></pre>
       orderStatusRoutingKey: results.instrument.astm.status
   messaging:
     enabled: true
-    declare-topology: false</code></pre>
+    declare-topology: false
+    order-time-zone: UTC                  # zone of the order times sent by the Core LIS
+    retry:
+      max-attempts: 3
+      connection-delay-minutes: 5
+      query-answer-validity-seconds: 120  # an order answering a query is given up after this</code></pre>
   <h3>Deploying on Windows</h3>
   <ol class="steps">
     <li><div><code>mvn -B clean package</code> (JDK 17, 21 or 25; output runs on Java 8+). Deploy <code>astm-server/target/astm-server-1.0.0.jar</code>.</div></li>

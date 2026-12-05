@@ -35,11 +35,15 @@ lis:
     # Standard topology is provisioned by infinity-lis-rabbitmq-topology.ps1; the astm-server
     # user has no configure permission, so the service must not declare anything.
     declare-topology: false
+    # The Core LIS sends order date-times in UTC; they are converted to this server's clock for the analyzer.
+    order-time-zone: UTC
     retry:
       batch-size: 20
       max-attempts: 10
       collision-delay-minutes: 30
       connection-delay-minutes: 60
+      # An order that answers an analyzer query (report type Q or Y) is given up after this time.
+      query-answer-validity-seconds: 120
       schedule-interval-ms: 300000
 
 log_path: ${LOG_PATH:D:/astm-interface-services-data/logs}

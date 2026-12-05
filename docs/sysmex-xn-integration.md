@@ -142,6 +142,16 @@ Publish one message per inquiry. The service persists it in `AnalyzerOutboundOrd
 the open session, and marks it `SUCCESS`, or retries it (`PENDING` with `NextRetryAt`) when the
 IPU is disconnected, busy, or did not acknowledge, up to `lis.messaging.retry.max-attempts`.
 
+An order with `reportTypes` `Q` or `Y` is the answer to an inquiry and is only valid for a short
+time: after a failed attempt it is tried again on the next pass of the retry job (every minute),
+and it is given up (`FAILED`, `Query answer expired: not delivered within 120 s`, reported as
+`ORDER_STATUS FAILED`) once it is older than `lis.messaging.retry.query-answer-validity-seconds`
+(120). An order without a report type keeps the normal delay of 5 minutes between attempts.
+
+`requestedDateTime` is UTC (the Core LIS sends UTC). The service converts it to its own clock
+before it builds the O record (`lis.messaging.order-time-zone: UTC`), so the analyzer shows the
+lab's local time.
+
 ```json
 {
   "instrumentName": "SysmexXN",
