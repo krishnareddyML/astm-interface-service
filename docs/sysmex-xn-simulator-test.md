@@ -216,7 +216,7 @@ Before you start:
 
 | Step | Do | Expected |
 |---|---|---|
-| 1 | Menu **1** (inquiry for the tube), then at once menu **6** (Listen for Orders) | Simulator prints an order with the patient in `P` and `O|1|2^1^            2000000144^B||^^^^HGB\^^^^HCT\^^^^PLT|...|Q`. If you were slower than 15 s the order arrives on the retry (up to 5 minutes; keep listening) |
+| 1 | Menu **1** (inquiry for the tube), then at once menu **6** (Listen for Orders) | Simulator prints an order with the patient in `P` and `O|1|2^1^            2000000144^B||^^^^HGB\^^^^HCT\^^^^PLT|...|Q`. If you were slower than 15 s the order arrives on the next pass of the retry job (within a minute; choose 6 again and keep listening). After 2 minutes the answer is given up (`FAILED`, `Query answer expired`): send the inquiry again. The time in the O record is the lab's local time, not UTC |
 | 2 | Enter to stop listening, then menu **2** (results) | Three values filed, test line `RESULTED`, order in the Awaiting verification queue |
 | 3 | Menu **3** (rerun, HGB 13.9) | HGB has version 2 as the current value; version 1 is kept |
 | 4 | Menu **4** (WBC not ordered, XYZ unknown) | Nothing filed; the message is a `WARNING` naming both codes |
@@ -269,12 +269,43 @@ If the Core LIS does not answer: check that its log shows `handleQuery | ENTRY`;
 reason in `ErrorMessage`; a message the Core LIS could not handle at all is in
 `lis.queries.instrument.inbound.dlq` or `lis.results.instrument.inbound.dlq`.
 
+### 6.3 Automatic run of any tube (menu A)
+
+The cases of 6.2 are written for one tube and three tests. Menu **A** needs no case: the simulator
+behaves like the analyzer for whatever tube you name.
+
+1. Choose **A** and type the tube barcode (the tube must be received in the Core LIS).
+2. Press Enter to report only the ordered tests, or **F** to report the whole measurement the way a
+   real XN does (one ordered CBC parameter gives every CBC parameter), or **P** for the whole
+   measurement of a flagged sample: one value fails (`MPV` = `----`, flag `A`) and the records
+   `Positive_Diff`, `Positive_Morph`, `PLT_Abn_Distribution` and `Blasts?` (100) follow the values.
+   Use P to test what the Core LIS does with a sample that needs a slide review.
+3. The simulator sends the inquiry, waits up to 150 s for the order, prints which codes it accepted
+   and which it ignored, and sends one result per analyte with a value inside the analyte's range.
+
+An order without tests (report type `Y`) ends the run: nothing is reported.
+
+What the simulated analyzer knows is in `instrument-simulator/src/main/resources/sysmex-xn-analytes.json`:
+per analyte the code, whether it can be ordered, whether it is reported, units, value range and
+decimals, and the measurement (`profile`: CBC, DIFF, RET) it belongs to. To use the codes the lab
+confirms, copy the file, edit it and pass the copy as the fourth argument (no rebuild):
+
+```powershell
+java -jar instrument-simulator\target\instrument-simulator-1.0.0.jar localhost 5000 sysmex-xn-e2e.json D:\my-analytes.json
+```
+
+The bundled list is the parameter list of section 3 plus PDW, P-LCR, PCT, IG% and IG# as
+reported-only items; it has not been checked line by line against the Sysmex guide. The flagged
+sample of mode P is the `flaggedSample` block of the same file (the failed analyte and the records
+to add). Its records use the layout of the interpretive message examples of the specification; the
+layout of the `Positive_*` judgements has not been confirmed against a real analyzer.
+
 ## 7. Failure and recovery
 
 | Test | How | Expected |
 |---|---|---|
-| Analyzer offline | Exit the simulator (menu 11). Publish the order JSON. | Log: `Instrument 'SysmexXN' is not connected`. Row stays `PENDING`; the retry job (every minute) bumps `RetryCount` and sets `NextRetryAt` about 5 minutes ahead. |
-| Recovery | Start the simulator again, choose 10, wait for `NextRetryAt`. | Order delivered automatically, row becomes `SUCCESS`. After `max-attempts` (3 in `local`) without a connection the row becomes `FAILED`. |
+| Analyzer offline | Exit the simulator (menu 11). Publish the order JSON. | Log: `Instrument 'SysmexXN' is not connected`. Row stays `PENDING`; the retry job (every minute) bumps `RetryCount`. The order JSON of section 3 has `reportTypes` `Q` (a query answer), so `NextRetryAt` is now and the row becomes `FAILED` (`Query answer expired`) after 2 minutes. Remove `reportTypes` from the JSON to test a pushed order: `NextRetryAt` is then about 5 minutes ahead. |
+| Recovery | Start the simulator again within 2 minutes (or use the JSON without `reportTypes`), choose 10, wait for `NextRetryAt`. | Order delivered automatically, row becomes `SUCCESS`. After `max-attempts` (3 in `local`) without a connection the row becomes `FAILED`. |
 | Reconnect replaces stale session | With one simulator connected, start a second simulator on port 5000. | Log: `Instrument 'SysmexXN' already had a session ... Replacing it`. The second simulator works; the first one's next send fails. |
 | Bad order JSON | Publish `{"foo":1}` with the order routing key. | Log shows the rejection; the message is in `lis.orders.instrument.astm.outbound.dlq`; no database row. |
 | RabbitMQ down (optional) | Stop RabbitMQ briefly, send menu 4, start RabbitMQ. | Row `PUBLISH_RETRY`, then `PUBLISHED` within about 2 minutes. A row is marked `PUBLISHED` only after the broker confirms it. |

@@ -21,6 +21,8 @@ public class AdvancedAstmSimulator {
     private final String host;
     private final int port;
     private final String testCaseSource;
+    private final String analyteSource;
+    private AnalyteCatalog catalog;
     private Socket socket;
     private InputStream inputStream;
     private OutputStream outputStream;
@@ -28,20 +30,27 @@ public class AdvancedAstmSimulator {
     private List<TestCase> testCases;
 
     public AdvancedAstmSimulator(String host, int port, String testCaseSource) {
+        this(host, port, testCaseSource, AnalyteCatalog.DEFAULT_SOURCE);
+    }
+
+    public AdvancedAstmSimulator(String host, int port, String testCaseSource, String analyteSource) {
         this.host = host;
         this.port = port;
         this.testCaseSource = testCaseSource;
+        this.analyteSource = analyteSource;
         this.userInput = new Scanner(System.in);
         this.testCases = new ArrayList<>();
     }
 
     public static void main(String[] args) {
         if (args.length > 0 && ("-h".equals(args[0]) || "--help".equals(args[0]))) {
-            System.out.println("Usage: java -jar instrument-simulator.jar [host] [port] [test-cases]");
+            System.out.println("Usage: java -jar instrument-simulator.jar [host] [port] [test-cases] [analytes]");
             System.out.println("  host        ASTM server host (default localhost)");
             System.out.println("  port        ASTM server port (default 9001; use 5000 for the Sysmex XN listener)");
             System.out.println("  test-cases  bundled resource or file path: ortho-vision-test-cases.json (default),");
             System.out.println("              sysmex-xn-test-cases.json, test-cases.json, or /path/to/captures.json");
+            System.out.println("  analytes    analyte list for the automatic run (menu A): bundled sysmex-xn-analytes.json");
+            System.out.println("              (default) or the path of your own copy");
             return;
         }
         String host = (args.length > 0) ? args[0] : "localhost";
@@ -54,12 +63,16 @@ public class AdvancedAstmSimulator {
         System.out.printf("Test cases: %s%n", testCases);
         System.out.printf("Attempting to connect to server at %s:%d...%n", host, port);
 
-        new AdvancedAstmSimulator(host, port, testCases).start();
+        String analytes = (args.length > 3) ? args[3] : AnalyteCatalog.DEFAULT_SOURCE;
+        System.out.printf("Analytes for the automatic run: %s%n", analytes);
+
+        new AdvancedAstmSimulator(host, port, testCases, analytes).start();
     }
 
     public void start() {
         try {
             loadTestCases();
+            loadCatalog();
             connect();
             showMainMenu();
         } catch (ConnectException e) {
@@ -78,6 +91,16 @@ public class AdvancedAstmSimulator {
             log("WARNING: No test cases were loaded.");
         } else {
             log("✅ Successfully loaded " + this.testCases.size() + " dynamic test cases.");
+        }
+    }
+
+    private void loadCatalog() {
+        try {
+            catalog = AnalyteCatalog.load(analyteSource);
+            log("Loaded " + catalog.analytes.size() + " analytes for the automatic run from " + analyteSource + ".");
+        } catch (Exception e) {
+            catalog = null;
+            log("WARNING: automatic run not available, analyte list not loaded: " + e.getMessage());
         }
     }
 
@@ -100,11 +123,18 @@ public class AdvancedAstmSimulator {
             System.out.printf("%d. Listen for Orders from Server%n", receiveOption);
             int exitOption = menuIndex + 1;
             System.out.printf("%d. Exit%n", exitOption);
+            if (catalog != null) {
+                System.out.println("A. Automatic run of a tube: ask for its order, then send results for the ordered tests");
+            }
             System.out.print("Select option: ");
             
             try {
                 String choiceStr = userInput.nextLine().trim();
                 if (choiceStr.isEmpty()) continue;
+                if (catalog != null && "A".equalsIgnoreCase(choiceStr)) {
+                    automaticRun();
+                    continue;
+                }
                 int choice = Integer.parseInt(choiceStr);
 
                 if (choice > 0 && choice < receiveOption) {
@@ -216,12 +246,78 @@ public class AdvancedAstmSimulator {
         } catch (IOException e) { log("Error while listening for orders: " + e.getMessage()); }
     }
 
-    private void receiveFullMessage() throws IOException {
+    /**
+     * Behaves like the analyzer for one tube: sends the inquiry, waits for the order of the host and
+     * reports a value for what was ordered, from the analyte list.
+     */
+    private void automaticRun() throws IOException {
+        System.out.print("Tube barcode: ");
+        String barcode = userInput.nextLine().trim();
+        if (barcode.isEmpty()) { System.out.println("No barcode given."); return; }
+        if (barcode.length() > SysmexAutoRun.SAMPLE_ID_WIDTH) { System.out.println("Barcode is longer than 22 characters."); return; }
+        System.out.println("Report [Enter] = only the ordered tests");
+        System.out.println("       F       = the whole measurement like a real analyzer, clean sample");
+        System.out.print("       P       = the whole measurement of a flagged sample (positive flags, a message, one failed value): ");
+        String mode = userInput.nextLine().trim();
+        boolean flagged = "P".equalsIgnoreCase(mode);
+        if (flagged && catalog.flaggedSample == null) {
+            System.out.println("The analyte list has no 'flaggedSample'. Nothing is run.");
+            return;
+        }
+        boolean wholeProfile = flagged || "F".equalsIgnoreCase(mode);
+
+        sendAstmMessage(SysmexAutoRun.inquiry(catalog, barcode, now()));
+
+        int waitSeconds = 150;
+        log("Waiting up to " + waitSeconds + " s for the order...");
+        String orderText = null;
+        long deadline = System.currentTimeMillis() + waitSeconds * 1000L;
+        while (System.currentTimeMillis() < deadline) {
+            if (waitForByte(ENQ, 1000) == ENQ) {
+                log("<- ENQ (Server wants to send an order)");
+                log("-> ACK");
+                outputStream.write(ACK);
+                outputStream.flush();
+                orderText = receiveFullMessage();
+                if (orderText != null) break;
+            }
+        }
+        SysmexAutoRun.ReceivedOrder order = SysmexAutoRun.parseOrder(orderText);
+        if (order == null) { log("No order received. Nothing is run."); return; }
+        if (order.codes.isEmpty()) {
+            log("The host has no tests for tube " + barcode + " (report type " + order.reportType + "). Nothing is run.");
+            return;
+        }
+
+        AnalyteCatalog.Plan plan = catalog.plan(order.codes, wholeProfile);
+        log("Ordered: " + order.codes);
+        log("Accepted: " + plan.accepted);
+        if (!plan.ignored.isEmpty()) log("Ignored: " + plan.ignored);
+        if (plan.report.isEmpty()) { log("Nothing to report for this order."); return; }
+        List<String> reported = new ArrayList<>();
+        for (AnalyteCatalog.Analyte a : plan.report) reported.add(a.code);
+        log("Reporting " + reported.size() + " results: " + reported);
+
+        if (flagged) {
+            List<String> flags = new ArrayList<>();
+            for (AnalyteCatalog.FlagRecord r : catalog.flaggedSample.records) flags.add(r.code);
+            log("Flagged sample: " + catalog.flaggedSample.errorCode + " = ----, plus " + flags);
+        }
+
+        sendAstmMessage(SysmexAutoRun.resultMessage(catalog, order.specimenField, plan, now(), new Random(), flagged));
+    }
+
+    private static String now() {
+        return DateTimeFormatter.ofPattern("yyyyMMddHHmmss").format(LocalDateTime.now());
+    }
+
+    /** @return the records of the message, or null when it did not arrive completely */
+    private String receiveFullMessage() throws IOException {
         log("Receiving frames from server...");
         StringBuilder messageAssembly = new StringBuilder();
         while (true) {
             String frame = receiveFrame();
-            if (frame == null) { log("ERROR: Did not receive a complete frame from the server."); return; }
+            if (frame == null) { log("ERROR: Did not receive a complete frame from the server."); return null; }
             if (frame.length() > 0 && frame.charAt(0) == EOT) { log("<- EOT (Transmission complete)"); break; }
             log("<- Frame: " + toReadable(frame));
             log("-> ACK");
@@ -231,6 +327,7 @@ public class AdvancedAstmSimulator {
             if (frame.length() >= 8 && frame.charAt(frame.length() - 5) == ETX) messageAssembly.append("\r\n");
         }
         log("\n--- ORDER RECEIVED ---\n" + messageAssembly.toString().trim() + "\n----------------------");
+        return messageAssembly.toString();
     }
     
     private int waitForByte(byte expected, int timeoutMillis) throws IOException {

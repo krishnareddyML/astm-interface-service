@@ -1,0 +1,51 @@
+{
+  "description": "What the simulated Sysmex XN can be asked to run (orderable) and what it reports (resultable). Edit this file, or pass your own copy as the 4th argument, when the lab confirms the codes. 'profile' is the measurement the analyte belongs to: a real XN that runs one CBC parameter reports the whole CBC. 'low' and 'high' are the range the simulated value is drawn from.",
+  "header": "H|\\^&|||XN-21^00-01^11001^^^^12345678||||||||E1394-97",
+  "rack": "2",
+  "position": "1",
+  "flaggedSample": {
+    "description": "Mode P of the automatic run: the sample the analyzer flags. 'errorCode' is reported as ---- with flag A (measurement failed); 'records' are sent after the values. The record layout follows the IP message examples of the spec; the layout of the Positive_* judgements is not confirmed against a real analyzer.",
+    "errorCode": "MPV",
+    "records": [
+      { "code": "Positive_Diff",        "value": "",    "flag": "A" },
+      { "code": "Positive_Morph",       "value": "",    "flag": "A" },
+      { "code": "PLT_Abn_Distribution", "value": "",    "flag": "A" },
+      { "code": "Blasts?",              "value": "100", "flag": "A" }
+    ]
+  },
+  "analytes": [
+    { "code": "WBC",    "profile": "CBC",  "orderable": true,  "resultable": true, "units": "10*3/uL", "low": 4.0,  "high": 11.0, "decimals": 2 },
+    { "code": "RBC",    "profile": "CBC",  "orderable": true,  "resultable": true, "units": "10*6/uL", "low": 4.2,  "high": 5.8,  "decimals": 2 },
+    { "code": "HGB",    "profile": "CBC",  "orderable": true,  "resultable": true, "units": "g/dL",    "low": 13.0, "high": 17.0, "decimals": 1 },
+    { "code": "HCT",    "profile": "CBC",  "orderable": true,  "resultable": true, "units": "%",       "low": 39.0, "high": 51.0, "decimals": 1 },
+    { "code": "MCV",    "profile": "CBC",  "orderable": true,  "resultable": true, "units": "fL",      "low": 80.0, "high": 100.0,"decimals": 1 },
+    { "code": "MCH",    "profile": "CBC",  "orderable": true,  "resultable": true, "units": "pg",      "low": 27.0, "high": 33.0, "decimals": 1 },
+    { "code": "MCHC",   "profile": "CBC",  "orderable": true,  "resultable": true, "units": "g/dL",    "low": 32.0, "high": 36.0, "decimals": 1 },
+    { "code": "PLT",    "profile": "CBC",  "orderable": true,  "resultable": true, "units": "10*3/uL", "low": 150,  "high": 400,  "decimals": 0 },
+    { "code": "RDW-SD", "profile": "CBC",  "orderable": true,  "resultable": true, "units": "fL",      "low": 37.0, "high": 47.0, "decimals": 1 },
+    { "code": "RDW-CV", "profile": "CBC",  "orderable": true,  "resultable": true, "units": "%",       "low": 11.5, "high": 14.5, "decimals": 1 },
+    { "code": "MPV",    "profile": "CBC",  "orderable": true,  "resultable": true, "units": "fL",      "low": 9.0,  "high": 12.0, "decimals": 1 },
+    { "code": "PDW",    "profile": "CBC",  "orderable": false, "resultable": true, "units": "fL",      "low": 9.0,  "high": 17.0, "decimals": 1 },
+    { "code": "P-LCR",  "profile": "CBC",  "orderable": false, "resultable": true, "units": "%",       "low": 13.0, "high": 43.0, "decimals": 1 },
+    { "code": "PCT",    "profile": "CBC",  "orderable": false, "resultable": true, "units": "%",       "low": 0.17, "high": 0.35, "decimals": 2 },
+    { "code": "NRBC%",  "profile": "CBC",  "orderable": true,  "resultable": true, "units": "%",       "low": 0.0,  "high": 0.2,  "decimals": 1 },
+    { "code": "NRBC#",  "profile": "CBC",  "orderable": true,  "resultable": true, "units": "10*3/uL", "low": 0.0,  "high": 0.02, "decimals": 2 },
+
+    { "code": "NEUT%",  "profile": "DIFF", "orderable": true,  "resultable": true, "units": "%",       "low": 40.0, "high": 70.0, "decimals": 1 },
+    { "code": "LYMPH%", "profile": "DIFF", "orderable": true,  "resultable": true, "units": "%",       "low": 20.0, "high": 40.0, "decimals": 1 },
+    { "code": "MONO%",  "profile": "DIFF", "orderable": true,  "resultable": true, "units": "%",       "low": 2.0,  "high": 10.0, "decimals": 1 },
+    { "code": "EO%",    "profile": "DIFF", "orderable": true,  "resultable": true, "units": "%",       "low": 1.0,  "high": 6.0,  "decimals": 1 },
+    { "code": "BASO%",  "profile": "DIFF", "orderable": true,  "resultable": true, "units": "%",       "low": 0.0,  "high": 1.5,  "decimals": 1 },
+    { "code": "NEUT#",  "profile": "DIFF", "orderable": true,  "resultable": true, "units": "10*3/uL", "low": 1.8,  "high": 7.5,  "decimals": 2 },
+    { "code": "LYMPH#", "profile": "DIFF", "orderable": true,  "resultable": true, "units": "10*3/uL", "low": 1.0,  "high": 4.0,  "decimals": 2 },
+    { "code": "MONO#",  "profile": "DIFF", "orderable": true,  "resultable": true, "units": "10*3/uL", "low": 0.2,  "high": 0.9,  "decimals": 2 },
+    { "code": "EO#",    "profile": "DIFF", "orderable": true,  "resultable": true, "units": "10*3/uL", "low": 0.02, "high": 0.5,  "decimals": 2 },
+    { "code": "BASO#",  "profile": "DIFF", "orderable": true,  "resultable": true, "units": "10*3/uL", "low": 0.0,  "high": 0.1,  "decimals": 2 },
+    { "code": "IG%",    "profile": "DIFF", "orderable": false, "resultable": true, "units": "%",       "low": 0.0,  "high": 0.6,  "decimals": 1 },
+    { "code": "IG#",    "profile": "DIFF", "orderable": false, "resultable": true, "units": "10*3/uL", "low": 0.0,  "high": 0.06, "decimals": 2 },
+
+    { "code": "RET%",   "profile": "RET",  "orderable": true,  "resultable": true, "units": "%",       "low": 0.5,  "high": 2.5,  "decimals": 2 },
+    { "code": "RET#",   "profile": "RET",  "orderable": true,  "resultable": true, "units": "10*6/uL", "low": 0.02, "high": 0.11, "decimals": 4 },
+    { "code": "IRF",    "profile": "RET",  "orderable": true,  "resultable": true, "units": "%",       "low": 2.0,  "high": 16.0, "decimals": 1 }
+  ]
+}
