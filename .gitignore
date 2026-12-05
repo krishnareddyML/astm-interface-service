@@ -107,7 +107,6 @@ spring-boot-devtools.properties
 *.log.*
 log4j.properties
 logback.xml
-logback-spring.xml
 
 # Configuration files with sensitive data
 application-secrets.yml
