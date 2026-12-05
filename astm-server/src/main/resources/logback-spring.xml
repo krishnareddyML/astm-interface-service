@@ -1,0 +1,211 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+
+    <!-- Property for log file path and HTML file path -->
+    <springProperty scope="context" name="LOG_PATH" source="log_path" defaultValue="./logs"/>
+
+    <property name="APP_NAME" value="astm-interface-service" />
+
+    <!-- Console Appender for Development -->
+    <appender name="CONSOLE_OUT" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n</pattern>
+        </encoder>
+    </appender>
+
+    <!-- The console must never hold up an analyzer session: a Windows console in QuickEdit
+         "Select" mode blocks every write to it, which froze the session threads for minutes and
+         made the analyzer time out (15 s for our ACK). Console lines are dropped when the console
+         does not take them; the log files always have everything. -->
+    <appender name="CONSOLE" class="ch.qos.logback.classic.AsyncAppender">
+        <appender-ref ref="CONSOLE_OUT" />
+        <queueSize>1024</queueSize>
+        <discardingThreshold>0</discardingThreshold>
+        <neverBlock>true</neverBlock>
+        <includeCallerData>false</includeCallerData>
+    </appender>
+
+    <!-- File Appender for Standard Logs -->
+    <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${LOG_PATH}/${APP_NAME}.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_PATH}/${APP_NAME}.%d{yyyy-MM-dd}.%i.log</fileNamePattern>
+            <maxFileSize>10MB</maxFileSize>
+            <maxHistory>30</maxHistory>
+            <totalSizeCap>1GB</totalSizeCap>
+        </rollingPolicy>
+        <encoder>
+            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n</pattern>
+        </encoder>
+    </appender>
+
+    <!-- HTML File Appender for Enhanced Viewing -->
+    <appender name="HTML_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${LOG_PATH}/${APP_NAME}.html</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_PATH}/${APP_NAME}.%d{yyyy-MM-dd}.%i.html</fileNamePattern>
+            <maxFileSize>10MB</maxFileSize>
+            <maxHistory>7</maxHistory>
+            <totalSizeCap>100MB</totalSizeCap>
+        </rollingPolicy>
+        <encoder class="ch.qos.logback.core.encoder.LayoutWrappingEncoder">
+            <layout class="ch.qos.logback.classic.html.HTMLLayout">
+                <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS}%thread%level%logger{36}%msg</pattern>
+                <title>ASTM Interface Service Logs</title>
+            </layout>
+        </encoder>
+    </appender>
+
+    <!-- Async Appender for Performance -->
+    <appender name="ASYNC_FILE" class="ch.qos.logback.classic.AsyncAppender">
+        <appender-ref ref="FILE" />
+        <queueSize>512</queueSize>
+        <discardingThreshold>20</discardingThreshold>
+        <includeCallerData>false</includeCallerData>
+    </appender>
+
+    <appender name="ASYNC_HTML" class="ch.qos.logback.classic.AsyncAppender">
+        <appender-ref ref="HTML_FILE" />
+        <queueSize>256</queueSize>
+        <discardingThreshold>20</discardingThreshold>
+        <includeCallerData>false</includeCallerData>
+    </appender>
+
+    <appender name="HIKARI_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${LOG_PATH}/${APP_NAME}-hikari.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_PATH}/${APP_NAME}-hikari.%d{yyyy-MM-dd}.%i.log</fileNamePattern>
+            <maxFileSize>10MB</maxFileSize>
+            <maxHistory>14</maxHistory>
+            <totalSizeCap>200MB</totalSizeCap>
+        </rollingPolicy>
+        <encoder>
+            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{40} - %msg%n</pattern>
+        </encoder>
+    </appender>
+
+    <appender name="ASYNC_HIKARI" class="ch.qos.logback.classic.AsyncAppender">
+        <appender-ref ref="HIKARI_FILE"/>
+        <queueSize>256</queueSize>
+        <discardingThreshold>0</discardingThreshold>
+        <includeCallerData>false</includeCallerData>
+    </appender>
+    
+    <!-- Logger for ASTM Protocol Communication -->
+    <logger name="com.lis.astm.server.protocol" level="DEBUG" additivity="false">
+        <appender-ref ref="ASYNC_FILE" />
+        <appender-ref ref="ASYNC_HTML" />
+        <appender-ref ref="CONSOLE" />
+    </logger>
+
+    <!-- Logger for Instrument Communication -->
+    <logger name="com.lis.astm.server.core" level="INFO" additivity="false">
+        <appender-ref ref="ASYNC_FILE" />
+        <appender-ref ref="ASYNC_HTML" />
+        <appender-ref ref="CONSOLE" />
+    </logger>
+
+    <!-- Logger for Message Queue Processing -->
+    <logger name="com.lis.astm.server.messaging" level="INFO" additivity="false">
+        <appender-ref ref="ASYNC_FILE" />
+        <appender-ref ref="ASYNC_HTML" />
+        <appender-ref ref="CONSOLE" />
+    </logger>
+
+    <!-- Logger for Driver Implementations -->
+    <logger name="com.lis.astm.server.driver" level="INFO" additivity="false">
+        <appender-ref ref="ASYNC_FILE" />
+        <appender-ref ref="ASYNC_HTML" />
+        <appender-ref ref="CONSOLE" />
+    </logger>
+
+    <!-- Logger for Service Layer -->
+    <logger name="com.lis.astm.server.service" level="INFO" additivity="false">
+        <appender-ref ref="ASYNC_FILE" />
+        <appender-ref ref="ASYNC_HTML" />
+        <appender-ref ref="CONSOLE" />
+    </logger>
+
+    <!-- Main Application Logger -->
+    <logger name="com.lis.astm" level="INFO" additivity="false">
+        <appender-ref ref="ASYNC_FILE" />
+        <appender-ref ref="ASYNC_HTML" />
+        <appender-ref ref="CONSOLE" />
+    </logger>
+
+    <!-- Suppress noisy framework logs -->
+    <logger name="org.springframework" level="WARN" />
+    <logger name="org.springframework.boot" level="WARN" />
+    <logger name="org.springframework.web" level="WARN" />
+    <logger name="org.springframework.security" level="WARN" />
+    <logger name="org.springframework.amqp" level="WARN" />
+    <logger name="org.apache.tomcat" level="WARN" />
+    <logger name="org.apache.catalina" level="WARN" />
+    <logger name="org.hibernate" level="WARN" />
+    <logger name="com.zaxxer.hikari" level="WARN" /> <!-- existing package-wide default -->
+    <logger name="org.apache.http" level="WARN" />
+    <logger name="root" level="WARN" />
+
+    <!-- Environment-specific configurations -->
+
+    <!-- Development Profile - More verbose for debugging -->
+    <springProfile name="dev | local">
+        <root level="WARN">
+            <appender-ref ref="CONSOLE" />
+            <appender-ref ref="ASYNC_FILE" />
+            <appender-ref ref="ASYNC_HTML" />
+        </root>
+        <!-- Enable Spring Boot startup info for dev -->
+        <logger name="org.springframework.boot.web.embedded" level="INFO" />
+        <logger name="org.springframework.boot.autoconfigure" level="INFO" />
+
+        <!-- >>> NEW (DEV-ONLY): Turn up Hikari and route to dedicated file (+ console) -->
+        <logger name="com.zaxxer.hikari" level="INFO"/>
+        <logger name="com.zaxxer.hikari.HikariConfig" level="DEBUG" additivity="false">
+            <appender-ref ref="ASYNC_HIKARI"/>
+            <appender-ref ref="CONSOLE"/>
+        </logger>
+        <logger name="com.zaxxer.hikari.HikariDataSource" level="INFO" additivity="false">
+            <appender-ref ref="ASYNC_HIKARI"/>
+            <appender-ref ref="CONSOLE"/>
+        </logger>
+        <logger name="com.zaxxer.hikari.pool.HikariPool" level="DEBUG" additivity="false">
+            <appender-ref ref="ASYNC_HIKARI"/>
+            <appender-ref ref="CONSOLE"/>
+        </logger>
+        <logger name="com.zaxxer.hikari.pool.PoolBase" level="DEBUG" additivity="false">
+            <appender-ref ref="ASYNC_HIKARI"/>
+            <appender-ref ref="CONSOLE"/>
+        </logger>
+        <logger name="com.zaxxer.hikari.pool.ProxyLeakTask" level="INFO" additivity="false">
+            <appender-ref ref="ASYNC_HIKARI"/>
+            <appender-ref ref="CONSOLE"/>
+        </logger>
+        <!-- <<< NEW END -->
+    </springProfile>
+
+    <!-- Production Profile - Application logs only -->
+    <springProfile name="prod">
+        <root level="ERROR">
+            <appender-ref ref="ASYNC_FILE" />
+            <appender-ref ref="ASYNC_HTML" />
+        </root>
+        <!-- keep hikari quiet in prod -->
+        <logger name="com.zaxxer.hikari" level="WARN"/>
+    </springProfile>
+
+    <!-- Default Profile (Test/Staging) - Balanced logging -->
+    <springProfile name="!(dev | local | prod)">
+        <root level="WARN">
+            <appender-ref ref="CONSOLE" />
+            <appender-ref ref="ASYNC_FILE" />
+            <appender-ref ref="ASYNC_HTML" />
+        </root>
+        <!-- moderate hikari in non-prod -->
+        <logger name="com.zaxxer.hikari" level="INFO"/>
+        <logger name="com.zaxxer.hikari.HikariDataSource" level="INFO" additivity="false">
+            <appender-ref ref="ASYNC_HIKARI"/>
+        </logger>
+    </springProfile>
+
+</configuration>
